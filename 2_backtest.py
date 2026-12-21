@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-第 2 步:回测 V1.7.0 动态滚仓策略  ->  results.json
+第 2 步:回测 V1.8.0 动态滚仓策略  ->  results.json
 
 策略(六个决策状态,连续杠杆;已去掉 QLD全仓2x 档,最高 1.5x):
   · 宏观闸门:多头跌破 250 日均线即退出;熊市后需站上均线 1% 才恢复多头。
@@ -14,16 +14,19 @@
   · 波动率目标:最终净敞口 = 档位敞口 × min(VOL_CAP, VOL_TARGET / 20日年化波动率),默认 0~1.5x。
   · 过热限制(V1.7):高于 SMA250 15% 开启,回到 10% 或以下解除;原始目标封顶 1x,过热降杠杆免三日确认,恢复及其他信号仍确认。
   · 抗抖动:  净敞口按 0.05 档、连续 CONFIRM 日确认才切换;信号 T 日收盘生成、T+1 开盘执行。
+  · V1.8:死区后叠加深跌分批底仓,只用现金补 QQQ，趋势转弱、转多或触发止损时撤回下限。
   · 现金按 ^IRX 短端国债利率计息;每次调仓计 COST_BPS 单边成本。
 
 运行:  python 2_backtest.py   (需先跑完 1_prepare_data.py 生成 prices.csv)
 调参:  只改下面 CONFIG 区。经样本内外验证,SMA_LEN=250 为稳健最优(优于默认 200)。
 """
 import os
+import indicators as ta
 import pandas as pd, numpy as np, json
 from execution import run_next_open, valid_trade_index
 
 # ============================ CONFIG(可调参数)============================
+STAGED_ENTRY = ta.StagedEntryConfig()  # 深跌后分批设置 25% / 50% QQQ 目标下限
 SMA_LEN     = 250     # 趋势闸门均线长度(200/250/300;250 为验证后的稳健选择)
 BEAR_EXIT_BUFFER = 0.04  # 低于 SMA250 4% 且指标共振才进入 E 现金,过滤浅破震荡
 BULL_REENTRY_BUFFER = 0.01 # 熊市后需高于 SMA250 1% 才恢复多头,避免假突破
@@ -50,7 +53,6 @@ px=df['signal_close']; high=df['signal_high']; low=df['signal_low']
 rq=df['qqq_ret']; rl=df['qld_ret']
 
 # ---------------- 指标 + 决策档(共享模块,见 indicators.py)----------------
-import indicators as ta
 ind=ta.compute(px, high, low, sma_len=SMA_LEN, st_period=ST_PERIOD, st_mult=ST_MULT,
                rvol_win=RVOL_WIN, lever_volceil=LEVER_VOLCEIL,
                bear_exit_buffer=BEAR_EXIT_BUFFER, bull_reentry_buffer=BULL_REENTRY_BUFFER,
@@ -98,7 +100,9 @@ DB=int(round(DEADBAND*20)); held=confsig[0]; ded=[]
 for v in confsig:
     if abs(v-held)>=DB: held=v
     ded.append(held)
-e_exec=np.array(ded)/20.0                           # 实际执行的目标净敞口
+base_target=np.array(ded)/20.0
+staged=ta.staged_entry(px, df['qopen'], sma, macro_bull, base_target, STAGED_ENTRY)
+e_exec=staged['target'].to_numpy()
 q=np.where(e_exec<=1,e_exec,2-e_exec); l=np.where(e_exec<=1,0.0,e_exec-1.0); cash=1.0-q-l
 Wc=pd.DataFrame({'q':q,'l':l,'c':cash},index=W.index).shift(1).bfill()
 
@@ -123,7 +127,7 @@ def metrics(e):
                 best_yr=yr.max(),worst_yr=yr.min())
 def rebased(s,start): s2=s[s.index>=start]; return s2/s2.iloc[0]
 
-series={'策略(V1.7.0过热降杠杆)':eq,'QQQ半仓':st_half,'QQQ全仓(=买入持有QQQ)':bh_qqq,
+series={'策略(V1.8.0深跌分批买入)':eq,'QQQ半仓':st_half,'QQQ全仓(=买入持有QQQ)':bh_qqq,
         'QQQ+QLD(50/50)':st_blend,'QLD全仓(=买入持有QLD)':bh_qld}
 M ={k:metrics(v)            for k,v in series.items()}
 M2={k:metrics(rebased(v,'2006-06-22')) for k,v in series.items()}
@@ -157,8 +161,12 @@ print(f"\n平均净敞口 {exp.mean():.2f}x  年化换手(单边) {turn.sum()/(l
 
 # ---------------- 导出 results.json(供报告使用)----------------
 def samp(s): return s.dropna()          # 日线(每个交易日一个点),支持按日缩放
+# Apply the same next-open alignment as Wc. Keep the six decision tiers intact.
+staged_exec=staged['floor'].where(staged['target']>base_target).shift(1).loc[trade_index].dropna()
+stage=staged.iloc[-1]
 export={
- 'variant':'V1.7.0',
+ 'variant':'V1.8.0',
+ 'staged_dates':{d.strftime('%Y-%m-%d'):float(v) for d,v in staged_exec.items()},
  'dates':[d.strftime('%Y-%m-%d') for d in samp(eq).index],
  'equity':{'strategy':samp(eq).round(3).tolist(),'qqq':samp(bh_qqq).round(3).tolist(),
            'qld':samp(bh_qld).round(3).tolist(),'blend':samp(st_blend).round(3).tolist(),'half':samp(st_half).round(3).tolist()},
@@ -181,6 +189,10 @@ export={
            'rsi':round(float(rsi.iloc[-1]),1),'st_bull':bool(st_bull.iloc[-1]),'price':round(float(px.iloc[-1]),2),
            'st_level':round(float(st.iloc[-1]),2),'rvol':round(float(rvol.iloc[-1]),3),
            'vix':round(float(vix.iloc[-1]),1),'extreme_panic':bool(panic.iloc[-1]),
+           'staged_state':stage['state'],'staged_floor':float(stage['floor']),
+           'staged_stop':None if pd.isna(stage['stop']) else round(float(stage['stop']),2),
+           'base_exp':float(base_target[-1]),
+           'drawdown_252':None if pd.isna(stage['drawdown']) else round(float(stage['drawdown']),6),
            'sma250':round(float(sma.iloc[-1]),2),'macro_bull':bool(macro_bull.iloc[-1]),
            'sma250_extension':round(float(px.iloc[-1]/sma.iloc[-1]-1),6),
            'extension_threshold':EXTENSION_THRESHOLD,

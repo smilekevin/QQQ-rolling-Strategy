@@ -4,10 +4,12 @@
 
 被 2_backtest.py、daily_check.py 共用,确保"指标 + 决策逻辑"只有一份实现,
 避免改一处忘改另一处(见 CLAUDE.md 第 9 节)。opt.py / ablation.py 因需要
-扫描不同参数、各自内联了指标,但复用本模块的过热锁存、敞口上限及确认过滤。
+扫描不同参数、各自内联了指标,但复用本模块的过热锁存、敞口上限、确认过滤及分批底仓。
 
 约定:所有指标基于 QQQ 收盘价;需要 high/low 计算 Supertrend 的真实 ATR。
 """
+from dataclasses import dataclass
+
 import numpy as np, pandas as pd
 
 EXTREME_PANIC_RSI = 25
@@ -78,6 +80,91 @@ def confirm_exposure(vals, k, extension_active=None):
             cur = min(cur, 20)
         result.append(cur)
     return result
+
+
+def signal_history(ndx_ohlc, qqq_ohlc):
+    """Use scaled NDX only before listing, with the same anchor in both tools."""
+    qqq = qqq_ohlc['Close'].squeeze()
+    ndx = ndx_ohlc['Close'].squeeze()
+    start = qqq.first_valid_index()
+    if start is None or ndx.empty or ndx.index[0] > start:
+        raise ValueError('Missing QQQ history or NDX warm-up anchor')
+    anchor = ndx.index[ndx.index.get_indexer([start], method='pad')[0]]
+    scale = qqq.loc[start] / ndx.loc[anchor]
+    history = {}
+    for name in ('Close', 'High', 'Low'):
+        warmup = ndx_ohlc[name].squeeze().loc[ndx.index < start] * scale
+        history['signal_' + name.lower()] = pd.concat([warmup, qqq_ohlc[name].squeeze()])
+    return pd.DataFrame(history).sort_index()
+
+
+@dataclass(frozen=True)
+class StagedEntryConfig:
+    lookback: int = 252
+    drawdown: float = .20
+    slope_days: int = 20
+    breakout_days: int = 10
+    first: float = .25
+    second: float = .50
+    stop: float = .08
+
+
+def staged_entry(px, qopen, sma, macro_bull, base, config=StagedEntryConfig()):
+    """Apply the cash-funded QQQ floor to *closing* targets after the deadband.
+
+    The caller shifts the result once. The first raised target is pending until
+    the following open. Its adjusted fill anchors both stages' closing stop.
+    Neither the floor nor a lockout feeds back into the original filters.
+    """
+    if len(base) != len(px) or not all(s.index.equals(px.index) for s in (qopen, sma, macro_bull)):
+        raise ValueError('Staged entry requires aligned prices and indicators')
+    if not (0 < config.first <= config.second <= 1 and
+            0 < config.stop < 1 and 0 < config.drawdown < 1 and
+            min(config.lookback, config.slope_days, config.breakout_days) > 0):
+        raise ValueError('Invalid staged-entry parameters')
+
+    peak = px.rolling(config.lookback).max()
+    drawdown = px / peak - 1
+    prior_high = px.shift(1).rolling(config.breakout_days).max()
+    rising = sma > sma.shift(config.slope_days)
+    deep = px <= peak * (1 - config.drawdown)
+    target = np.array(base, dtype=float, copy=True)
+    floors = np.zeros(len(px))
+    stops = np.full(len(px), np.nan)
+    states = []
+    state = 'off'
+    stop_price = None
+    # Pre-listing NDX can warm up indicators, but it cannot generate a fill.
+    listed = qopen.notna().cummax()
+    valid = listed & sma.notna() & ~macro_bull
+    for i, (bear, alert, up, close, opening, high) in enumerate(
+            zip(valid, deep, rising, px, qopen, prior_high)):
+        if not bear:
+            state, stop_price = 'off', None
+        elif state != 'blocked':
+            if state == 'off' and alert:
+                state = 'watch'
+            if state == 'first' and stop_price is None:
+                if not np.isfinite(opening) or opening <= 0:
+                    raise ValueError(f'Missing adjusted QQQ entry open on {px.index[i]}')
+                stop_price = opening * (1 - config.stop)
+            if state != 'off' and (not up or (stop_price is not None and close <= stop_price)):
+                state, stop_price = 'blocked', None
+            elif state == 'watch' and target[i] < config.first:
+                state = 'first'
+            elif state == 'first' and close > high:
+                state = 'second'
+
+        if state in ('first', 'second'):
+            floors[i] = config.first if state == 'first' else config.second
+            target[i] = max(target[i], floors[i])
+            if stop_price is not None:
+                stops[i] = stop_price
+        states.append(state)
+
+    return pd.DataFrame({'target': target, 'state': states, 'floor': floors,
+                         'stop': stops, 'drawdown': drawdown}, index=px.index)
+
 
 def ema(s, n): return s.ewm(span=n, adjust=False).mean()
 

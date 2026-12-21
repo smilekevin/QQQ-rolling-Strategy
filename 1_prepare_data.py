@@ -19,6 +19,7 @@ from datetime import datetime
 from zoneinfo import ZoneInfo
 import yfinance as yf
 import pandas as pd, numpy as np
+from indicators import signal_history
 from market_sessions import latest_completed_session, session_close
 
 OUT = os.path.dirname(os.path.abspath(__file__)) + os.sep   # 输出到脚本所在目录
@@ -169,9 +170,6 @@ if qqq_ohlc.index[-1] != qld_ohlc.index[-1]:
     print(f'QQQ/QLD 最新完整日期不一致;共同截止日 {common_end.date()}')
 qqq_ohlc = qqq_ohlc.loc[:common_end]
 qld_ohlc = qld_ohlc.loc[:common_end]
-ndx  = ndx_ohlc['Close'].squeeze()
-nhigh= ndx_ohlc['High'].squeeze()
-nlow = ndx_ohlc['Low'].squeeze()
 qqq  = qqq_ohlc['Close'].squeeze()
 qopen= qqq_ohlc['Open'].squeeze()
 qhigh= qqq_ohlc['High'].squeeze()
@@ -183,14 +181,7 @@ vix  = yf.download('^VIX', start=WARMUP_START, progress=False, auto_adjust=True)
 
 # ---- 指标暖机序列:^NDX 缩放到 QQQ 上市首日价格,上市后切换为真实 QQQ OHLC ----
 qqq_start = qqq.first_valid_index()
-anchor = ndx.index[ndx.index.get_indexer([qqq_start], method='pad')[0]]
-scale = qqq.loc[qqq_start] / ndx.loc[anchor]
-# 上市后只使用 QQQ 的日期和价格,^NDX 不得延长最新信号或填补上市后缺口。
-signal_close = pd.concat([ndx.loc[ndx.index < qqq_start] * scale, qqq]).rename('signal_close')
-signal_high = pd.concat([nhigh.loc[nhigh.index < qqq_start] * scale, qhigh]).rename('signal_high')
-signal_low = pd.concat([nlow.loc[nlow.index < qqq_start] * scale, qlow]).rename('signal_low')
-
-df = pd.DataFrame({'signal_close':signal_close,'signal_high':signal_high,'signal_low':signal_low}).sort_index()
+df = signal_history(ndx_ohlc, qqq_ohlc)
 df['qqq'] = qqq.reindex(df.index)
 df['qopen'] = qopen.reindex(df.index)
 df['qhigh'] = qhigh.reindex(df.index)

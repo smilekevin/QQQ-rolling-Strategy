@@ -30,7 +30,7 @@ def load_prefix(filename, marker, prices, **overrides):
     def download(ticker, **kwargs):
         if ticker == '^VIX':
             return pd.DataFrame({'Close': prices.vix})
-        return pd.DataFrame({'Close': prices.signal_close,
+        return pd.DataFrame({'Open': prices.qopen, 'Close': prices.signal_close,
                              'High': prices.signal_high, 'Low': prices.signal_low})
 
     fake_yf.download = download
@@ -56,7 +56,7 @@ def fixture_prices():
     daily = close.pct_change()
     qld_daily = 2 * daily - .0001
     frame = pd.DataFrame({
-        'signal_close': close, 'signal_high': close * 1.01,
+        'qopen': close.shift(1)*(1+overnight), 'signal_close': close, 'signal_high': close * 1.01,
         'signal_low': close * .99, 'qqq_ret': daily, 'qld_ret': qld_daily,
         'qqq_overnight_ret': overnight,
         'qqq_intraday_ret': (1 + daily) / (1 + overnight) - 1,
@@ -66,6 +66,7 @@ def fixture_prices():
     })
     frame.loc[frame.index[:252], ['qqq_overnight_ret', 'qqq_intraday_ret',
                                  'qld_overnight_ret', 'qld_intraday_ret']] = np.nan
+    frame.loc[frame.index[:252], 'qopen'] = np.nan
     return frame
 
 
@@ -128,7 +129,7 @@ class ExtensionCapTests(unittest.TestCase):
         bt = load_prefix('2_backtest.py', '# 基准', data)
         old = load_prefix('2_backtest.py', '# 基准', data,
                           EXTENSION_THRESHOLD=float('inf'))
-        daily = load_prefix('daily_check.py', 'target=ded[-1]', data)
+        daily = load_prefix('daily_check.py', 'def comp(e)', data)
         opt = load_prefix('opt.py', '\nbase_ind = indicators()', data)
         abl = load_prefix('ablation.py', '\nconfigs = [', data)
 
@@ -149,7 +150,8 @@ class ExtensionCapTests(unittest.TestCase):
                             for i, gap in enumerate(extension)))
         self.assertGreater(int(((extension > .15) & (old_raw > 1.)).sum()), 20)
         np.testing.assert_allclose(daily['exp'], raw)
-        np.testing.assert_allclose(daily['ded'] / 20., bt['e_exec'])
+        np.testing.assert_allclose(daily['ded'] / 20., bt['base_target'])
+        pd.testing.assert_frame_equal(daily['staged'], bt['staged'])
         expected_weights = bt['Wc']
         for weights in [opt['build'](opt['indicators']()), abl['build']()]:
             pd.testing.assert_frame_equal(weights.loc[expected_weights.index],
@@ -172,6 +174,39 @@ class ExtensionCapTests(unittest.TestCase):
         for namespace, name in [(daily, 'EXTENSION_RELEASE'),
                                 (opt, 'BASE_EXTENSION_RELEASE'), (abl, 'EXTENSION_RELEASE')]:
             self.assertEqual(namespace[name], bt['EXTENSION_RELEASE'])
+
+    def test_staged_entry_and_exit_match_across_all_four_entrypoints(self):
+        data = fixture_prices().iloc[:395].copy()
+        close = 100 * 1.003 ** np.arange(len(data))
+        close[350:365] = close[349] * .58
+        close[365:375] = close[349] * .60
+        close[375:] = close[349] * .51
+        data['signal_close'] = close
+        data['signal_high'], data['signal_low'] = close * 1.01, close * .99
+        data['qopen'] = data.signal_close.shift().where(data.qopen.notna())
+        bt = load_prefix('2_backtest.py', '# 基准', data)
+        daily = load_prefix('daily_check.py', 'def comp(e)', data)
+        opt = load_prefix('opt.py', '\nbase_ind = indicators()', data)
+        abl = load_prefix('ablation.py', '\nconfigs = [', data)
+        stages = bt['staged']
+        self.assertTrue({'first', 'second', 'blocked'} <= set(stages.state))
+        pd.testing.assert_frame_equal(stages, daily['staged'])
+        weights = bt['Wc']
+        prior = abl['build'](use_staged=False).loc[weights.index]
+        np.testing.assert_allclose(prior.q + 2 * prior.l,
+                                   pd.Series(bt['base_target'], index=data.index).shift().loc[weights.index])
+        first = stages.index[stages.state == 'first'][0]
+        self.assertEqual(weights.loc[first:].q.iloc[1], .25)
+        self.assertEqual(weights.loc[first:].l.max(), 0)
+        pd.testing.assert_series_equal(weights.q + 2 * weights.l,
+                                       stages.target.shift().loc[weights.index], check_names=False)
+        for other in [opt['build'](opt['indicators']()), abl['build']()]:
+            pd.testing.assert_frame_equal(other.loc[weights.index], weights, check_dtype=False)
+        # The 0.15x -> 0.25x change is smaller than the base deadband.
+        self.assertEqual(bt['base_target'][data.index.get_loc(first)], .15)
+        signal = load_prefix('daily_check.py', 'def comp(e)', data.loc[:first])
+        self.assertTrue(signal['stage_change'])
+        self.assertEqual(signal['target'], .25)
 
     def test_equal_thresholds_reproduce_previous_stateless_raw_cap(self):
         data = fixture_prices()

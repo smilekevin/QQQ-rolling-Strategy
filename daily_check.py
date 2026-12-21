@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-每日盘后检查:算出 V1.7.0 策略今日的目标净敞口,并给出"持有/调仓"建议。
+每日盘后检查:算出 V1.8.0 策略今日的目标净敞口,并给出"持有/调仓"建议。
 
 用法:
   python daily_check.py                 # 只看今日目标敞口与持仓构成
@@ -9,7 +9,8 @@
 
 判断规则(与回测一致的执行纪律):
   · 目标跨越现金/无杠杆/带杠杆边界 → 建议调仓;
-  · 同区漂移:与当前敞口差 ≥ 0.15x → 调仓,否则持有。
+  · 分批底仓改变最终目标时，下个开盘执行。
+  · 其他同区漂移:与当前敞口差 ≥ 0.15x → 调仓,否则持有。
 依赖: pip install yfinance pandas numpy
 """
 import argparse, numpy as np, pandas as pd, yfinance as yf
@@ -26,11 +27,18 @@ ap=argparse.ArgumentParser()
 ap.add_argument('--current', type=float, default=None, help='你当前的净敞口(如 0.66)')
 args=ap.parse_args()
 
-px_ohlc = yf.download('QQQ', start='2022-06-01', progress=False, auto_adjust=True)
-px=px_ohlc['Close'].squeeze(); high=px_ohlc['High'].squeeze(); low=px_ohlc['Low'].squeeze()
-vix=yf.download('^VIX', start='2022-06-01', progress=False, auto_adjust=True)['Close'].squeeze().reindex(px.index).ffill()
-
 import indicators as ta
+
+# Reconstruct the entire bear episode, including the adjusted first fill.
+px_ohlc = yf.download('QQQ', start='1999-01-01', progress=False, auto_adjust=True)
+ndx_ohlc = yf.download('^NDX', start='1997-01-01', progress=False, auto_adjust=True)
+history = ta.signal_history(ndx_ohlc, px_ohlc)
+px = history.signal_close
+high = history.signal_high
+low = history.signal_low
+qopen = px_ohlc['Open'].squeeze().reindex(px.index)
+vix=yf.download('^VIX', start='1997-01-01', progress=False, auto_adjust=True)['Close'].squeeze().reindex(px.index).ffill()
+
 ind=ta.compute(px, high, low, sma_len=SMA_LEN, st_period=ST_P, st_mult=ST_M,
                rvol_win=RVOL_WIN, lever_volceil=LEV_CEIL,
                bear_exit_buffer=BEAR_EXIT_BUFFER, bull_reentry_buffer=BULL_REENTRY_BUFFER,
@@ -66,7 +74,13 @@ db=int(round(DEADBAND*20)); held=res[0]; ded=np.empty(n,int)
 for i,v in enumerate(res):
     if abs(v-held)>=db: held=v
     ded[i]=held
-target=ded[-1]/20.0                  # 今日收盘确认+死区后的目标敞口 -> 下个交易日执行
+base_target = ded / 20.0
+staged = ta.staged_entry(px, qopen, ind['sma'], ind['macro_bull'], base_target)
+target = staged.target.iloc[-1]
+stage = staged.iloc[-1]
+# No second deadband for an entry, a promotion or an exit.
+stage_change = (target != staged.target.iloc[-2] and
+                (target > base_target[-1] or staged.target.iloc[-2] > base_target[-2]))
 
 def comp(e):   # 目标敞口 -> 下单比例
     if e<=1.0: return e,0.0,1-e      # QQQ, QLD, cash
@@ -75,13 +89,19 @@ q,l,cash=comp(target)
 last=px.index[-1].date()
 dec_last=ta.decide_tier(ind.iloc[-1])   # 最新决策档(与回测/报告同一实现)
 panic=bool(ta.extreme_panic(rsiv[-1],vix.iloc[-1]))
-print(f"\n===== V1.7.0 每日检查 · 基于 {last} 收盘 / 下个交易日开盘执行 =====")
+print(f"\n===== V1.8.0 每日检查 · 基于 {last} 收盘 / 下个交易日开盘执行 =====")
 print(f"决策档: {ta.DECNAME[dec_last]}   目标净敞口: {target:.2f}x")
 print(f"目标持仓构成: QQQ {q*100:.0f}%   QLD {l*100:.0f}%   现金 {cash*100:.0f}%")
+stage_label = {'off':'未触发', 'watch':'等待原目标低于首批下限', 'first':'第一批',
+               'second':'第二批', 'blocked':'本轮已停用'}[stage['state']]
+print(f"深跌分批: {stage_label} | 252 日回撤 {stage['drawdown']:.2%} | 原目标 {base_target[-1]:.2f}x"
+      f" | 分批下限 {stage['floor']:.2f}x")
+if pd.notna(stage['stop']):
+    print(f"首笔开盘价对应的收盘止损线: {stage['stop']:.2f}")
 extension=px.iloc[-1]/ind['sma'].iloc[-1]-1
 print(f"SMA250 偏离 {extension:+.2%} | 过热限制 {'开启' if ind['extension_cap_active'].iloc[-1] else '关闭'}"
       f"(>{EXTENSION_THRESHOLD:.0%} 开启,≤{EXTENSION_RELEASE:.0%} 解除;带内沿用此前状态;"
-      f"过热降杠杆不等三日,恢复杠杆及其他信号仍三日确认;下个开盘执行)")
+      f"过热降杠杆不等三日,原策略恢复杠杆仍需三日确认;下个开盘执行)")
 macro_text='多头' if macro[-1] else ('深空头区' if deep[-1] else '回调观察区')
 print(f"指标: 价格 {px.iloc[-1]:.1f} | 250日状态 {macro_text} | "
       f"Supertrend {'多' if stb[-1] else '空'} | MACD线 {mlv[-1]:+.1f} | RSI {rsiv[-1]:.0f} | 20日波动 {rvol[-1]*100:.0f}%")
@@ -94,6 +114,8 @@ if args.current is not None:
     cross = zone(cur_e)!=zone(target)
     if cross:
         action=f"⚠ 建议调仓:跨越关键边界(现金/无杠杆/带杠杆),调到 {target:.2f}x"
+    elif stage_change and not np.isclose(diff, 0):
+        action=f"分批底仓改变目标，下个开盘调到 {target:.2f}x"
     elif abs(diff)>=DEADBAND:
         action=f"⚠ 建议调仓:偏离 {diff:+.2f}x(≥{DEADBAND}),调到 {target:.2f}x"
     else:
