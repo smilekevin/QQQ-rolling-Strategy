@@ -1,15 +1,16 @@
 # -*- coding: utf-8 -*-
-# V1.7.0 消融实验:在当前策略口径下分别去掉 MACD / RSI / Supertrend。
+# V1.8.0 消融实验:在当前策略口径下分别去掉分批底仓 / MACD / RSI / Supertrend。
 #
-# 默认逻辑与 2_backtest.py V1.7.0 对齐:4%/1% 宏观滞回、VOL_CAP=1.0、
+# 默认逻辑与 2_backtest.py V1.8.0 对齐:4%/1% 宏观滞回、VOL_CAP=1.0、
 # MAX_EXPOSURE=1.5、R=0.75x / D=0.5x * 波动率目标、RSI<=25 后 0.15x 底仓、
-# SMA250 15%/10% 过热锁存,过热降杠杆免三日确认,恢复及其他信号仍确认、0.15x 死区、T+1 开盘执行、不再平衡。
+# SMA250 15%/10% 过热锁存,过热降杠杆免三日确认,恢复及其他基础信号仍确认、
+# 0.15x 死区后按条件补至 25% / 50% QQQ、T+1 开盘执行、目标不变时不再平衡。
 import os
 import sys
 import pandas as pd
 import numpy as np
 from execution import run_next_open, valid_trade_index
-from indicators import cap_overextension, overextension_latch, confirm_exposure as confirm
+from indicators import staged_entry, cap_overextension, overextension_latch, confirm_exposure as confirm
 
 OUT = os.path.dirname(os.path.abspath(__file__)) + os.sep
 DATA = OUT + 'prices.csv'
@@ -90,7 +91,7 @@ ind = pd.DataFrame({
 })
 
 
-def build(use_macd=True, use_rsi=True, use_st=True):
+def build(use_macd=True, use_rsi=True, use_st=True, use_staged=True):
     exp = []
     floor_active = False
     for _, r in ind.iterrows():
@@ -134,7 +135,7 @@ def build(use_macd=True, use_rsi=True, use_st=True):
             mx += 1
             pts += int(r['rsi'] > 50)
 
-        # Full V1.7.0 uses 3 of 4 points for B. In ablations, keep the same
+        # Full V1.8.0 uses 3 of 4 points for B. In ablations, keep the same
         # "roughly 75% of available momentum checks are bullish" threshold.
         need = int(np.ceil(0.75 * mx)) if mx else 999
         e = MAX_EXPOSURE if pts >= need else 1.0
@@ -157,6 +158,8 @@ def build(use_macd=True, use_rsi=True, use_st=True):
         ded.append(held)
 
     e = np.array(ded) / 20.0
+    if use_staged:
+        e = staged_entry(px, df['qopen'], sma, macro, e)['target'].to_numpy()
     q = np.where(e <= 1.0, e, 2.0 - e)
     l = np.where(e <= 1.0, 0.0, e - 1.0)
     cash = 1.0 - q - l
@@ -185,30 +188,33 @@ def sub(e, s='2006-06-22'):
 
 
 configs = [
-    ('V1.7.0 完整(3指标)', dict()),
+    ('V1.8.0 完整(3指标)', dict()),
+    ('V1.7.0 无分批底仓', dict(use_staged=False)),
     ('去掉 MACD', dict(use_macd=False)),
     ('去掉 RSI', dict(use_rsi=False)),
     ('去掉 Supertrend', dict(use_st=False)),
 ]
 
 res = {}
+curves = {}
 print(f"{'配置':<20}{'年化':>7}{'总收益':>9}{'最大回撤':>9}{'Calmar':>8}{'夏普':>7}{'平均敞口':>9}{'年化换手':>9}")
 for name, kw in configs:
     e, ex, turn = run(build(**kw))
+    curves[name] = e
     cg, md, cal, sh, tot = met(e)
     ann_turn = turn.sum() / (len(turn) / 252)
     res[name] = (cg, md, cal, sh, tot, ex.mean(), ann_turn)
-    print(f"{name:<20}{cg*100:>6.1f}%{tot*100:>8.0f}%{md*100:>8.1f}%{cal:>8.2f}{sh:>7.2f}{ex.mean():>8.2f}x{ann_turn:>8.2f}")
+    print(f"{name:<20}{cg*100:>6.2f}%{tot*100:>8.2f}%{md*100:>8.2f}%{cal:>8.2f}{sh:>7.2f}{ex.mean():>8.2f}x{ann_turn:>8.2f}")
 
-print("\n--- 2006-06 后(全真实 QLD)---")
-print(f"{'配置':<20}{'年化':>7}{'最大回撤':>9}{'Calmar':>8}")
-for name, kw in configs:
-    e, _, _ = run(build(**kw))
-    cg, md, cal, sh, tot = sub(e)
-    print(f"{name:<20}{cg*100:>6.1f}%{md*100:>8.1f}%{cal:>8.2f}")
+for start in ('2006-06-22', '2020-01-01'):
+    print(f"\n--- {start} 起（真实 QLD）---")
+    print(f"{'配置':<20}{'年化':>8}{'总收益':>9}{'最大回撤':>9}{'Calmar':>8}")
+    for name, curve in curves.items():
+        cg, md, cal, sh, tot = sub(curve, start)
+        print(f"{name:<20}{cg*100:>7.2f}%{tot*100:>8.2f}%{md*100:>8.2f}%{cal:>8.2f}")
 
-base = res['V1.7.0 完整(3指标)']
+base = res['V1.8.0 完整(3指标)']
 print("\n相对完整版的变化:")
-for name in ['去掉 MACD', '去掉 RSI', '去掉 Supertrend']:
+for name, _ in configs[1:]:
     cg, md, cal, sh, tot, ae, at = res[name]
     print(f"  {name:<16} 年化 {(cg-base[0])*100:+.1f}pp  最大回撤 {(md-base[1])*100:+.1f}pp  Calmar {cal-base[2]:+.2f}")

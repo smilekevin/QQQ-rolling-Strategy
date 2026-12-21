@@ -1,11 +1,11 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title data-i18n="0">QQQ/QLD Dynamic Allocation Backtest V1.7.0</title>
+<title data-i18n="0">QQQ/QLD Dynamic Allocation Backtest V1.8.0</title>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.5.0/dist/chart.umd.js" integrity="sha384-iU8HYtnGQ8Cy4zl7gbNMOhsDTTKX02BTXptVP/vqAWIaTfM7isw76iyZCsjL2eVi" crossorigin="anonymous"></script>
 <script>
 (()=>{
  const parts=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Shanghai',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',hourCycle:'h23'}).formatToParts().map(({type,value})=>[type,value]));
- const key=`1.7.0-${parts.year}-${parts.month}-${parts.day}-${parts.hour}`;
+ const key=`1.8.0-${parts.year}-${parts.month}-${parts.day}-${parts.hour}`;
  const script=document.createElement('script');
  window.REPORT_DATA_URL=script.src=`report_data.js?v=${key}`;
  window.REPORT_DATA_READY=new Promise((resolve,reject)=>{script.onload=resolve;script.onerror=()=>reject(new Error('Failed to load '+window.REPORT_DATA_URL));});
@@ -469,11 +469,11 @@ code{
 </style></head>
 <body><div class="wrap">
 <div class="header-tools">
-  <div class="brand-bar"><span class="status-dot" aria-hidden="true"></span><div class="eyebrow"><span data-i18n="1">QQQ · QLD — Indicator-driven leveraged allocation · V1.7.0</span></div></div>
+  <div class="brand-bar"><span class="status-dot" aria-hidden="true"></span><div class="eyebrow"><span data-i18n="1">QQQ · QLD — Indicator-driven leveraged allocation · V1.8.0</span></div></div>
   <div class="lang-wrap"><span data-i18n="140">Language</span><div id="language-switch" class="language-switch" role="group" aria-label="Language selector"><button type="button" data-lang="en" lang="en" aria-pressed="true">EN</button><button type="button" data-lang="zh-CN" lang="zh-CN" aria-pressed="false">简中</button><button type="button" data-lang="zh-TW" lang="zh-TW" aria-pressed="false">繁中</button></div></div>
 </div>
-<h1><span data-i18n="2">Dynamic Allocation Backtest (V1.7.0)</span></h1>
-<p class="sub"><span data-i18n="3">QQQ’s </span><b>MACD / RSI / Supertrend</b><span data-i18n="4"> + a 250-day trend gate determine the allocation tier. Risk controls include a </span><b><span data-i18n="5">20% volatility target</span></b><span data-i18n="6">, a </span><b><span data-i18n="7">deep-bear cash exit</span></b><span data-i18n="8"> and the V1.7.0 overextension latch: a close more than 15% above SMA250 caps the volatility-scaled raw target at 1x until extension returns to 10% or less. Overheat cuts skip the three-day confirmation; leverage restoration and other signals retain it. The 10%–15% buffer preserves the previous state, and the existing deadband remains. Execution stays </span><b><span data-i18n="9">signals at the close of day T, rebalancing at the T+1 open</span></b><span data-i18n="10">: existing holdings absorb overnight moves, and new holdings earn intraday returns. Performance below includes trading costs. Net exposure varies from </span><b><span data-i18n="11">0 (cash) → 1.5x (QQQ+QLD)</span></b><span data-i18n="12">, with defensive cash earning short-term Treasury interest. </span><b><span data-i18n="13">No rebalancing while the target allocation is unchanged</span></b><span data-i18n="14">, with a </span><b><span data-i18n="15">0.15x deadband</span></b><span data-i18n="141">.</span></p>
+<h1><span data-i18n="2">Dynamic Allocation Backtest (V1.8.0)</span></h1>
+<p class="sub"><span data-i18n="3">QQQ’s </span><b>MACD / RSI / Supertrend</b><span data-i18n="4"> + a 250-day trend gate determine the allocation tier. Risk controls include a </span><b><span data-i18n="5">20% volatility target</span></b><span data-i18n="6">, a </span><b><span data-i18n="7">deep-bear cash default</span></b><span data-i18n="8"> and a 1x cap during overextension. In a bearish regime, a 20% drawdown can trigger staged QQQ purchases if SMA250 is still rising. The target floor starts at 25% and can rise to 50% after a breakout. The strategy uses </span><b><span data-i18n="9">signals at the close of day T, rebalancing at the T+1 open</span></b><span data-i18n="10">: existing holdings absorb overnight moves, and new holdings earn intraday returns. Performance below includes trading costs. Net exposure varies from </span><b><span data-i18n="11">0 (cash) → 1.5x (QQQ+QLD)</span></b><span data-i18n="12">, with defensive cash earning short-term Treasury interest. </span><b><span data-i18n="13">No rebalancing while the target allocation is unchanged</span></b><span data-i18n="14">. Base targets use a </span><b><span data-i18n="15">0.15x deadband</span></b><span data-i18n="141">.</span></p>
 
 <details class="versions">
 <summary><span data-i18n="16">Version history</span></summary>
@@ -489,6 +489,7 @@ code{
   <div class="version-row"><dt>V1.6.1</dt><dd><span data-i18n="27">Corrected T+1 execution. Existing holdings absorb overnight moves after the signal, rebalancing occurs at the next trading open, and new holdings earn only intraday returns. Strategy rules and parameters are unchanged.</span></dd></div>
   <div class="version-row"><dt>V1.6.1a</dt><dd><span data-i18n="28">Report update: added VIX and extreme-panic observation markers. Strategy rules, parameters and backtest results remain V1.6.1.</span></dd></div>
   <div class="version-row"><dt>V1.7.0</dt><dd><span data-i18n="144">Add a stateful overextension cap: above SMA250 +15%, cap the volatility-scaled raw target at 1x; release only at +10% or less. Preserve state in the buffer. Overheat cuts skip three-day confirmation, while leverage restoration and other signals retain it. Keep 0.05 rounding, the 0.15x deadband and next-open execution. Release permits leverage under the original rules; it does not force a 1.5x target. Decision tiers remain unchanged.</span></dd></div>
+  <div class="version-row"><dt>V1.8.0</dt><dd><span data-i18n="147">Add a cash-funded QQQ floor after deep drawdowns while SMA250 is rising. Start at 25% and raise the floor to 50% on a breakout. The original six tiers remain unchanged.</span></dd></div>
 </dl>
 </details>
 
@@ -590,7 +591,7 @@ code{
 
 <!-- 杠杆暴露 -->
 <div class="card"><h2><span class="n">06</span><span data-i18n="73">Net exposure over time</span></h2>
-<div class="note"><span data-i18n="74">Exposure is the portfolio’s QQQ equivalent (0x cash → maximum target 1.5x). More than 15% above SMA250 activates a 1x cap until extension returns to 10% or less. Overheat cuts skip three-day confirmation; restoration and other signals retain it. The existing deadband remains; holdings drift between rebalances. Zoom with preset ranges, pinch (mobile), or mouse wheel (desktop), and drag horizontally to pan.</span></div>
+<div class="note"><span data-i18n="74">Exposure is measured in QQQ equivalents. Holdings drift between target changes. Hover over a date to see whether a 25% or 50% QQQ floor raised the opening target. Zoom with presets, pinch or the mouse wheel. Drag horizontally to pan.</span></div>
 <div class="ctrl-row">
   <div class="toggle" id="exprangetog">
     <button data-r="all" class="on"><span data-i18n="48">All</span></button>
@@ -607,25 +608,27 @@ code{
 
 <!-- 策略规则 -->
 <div class="card"><h2><span class="n">07</span><span data-i18n="75">Allocation rules</span></h2>
-<div class="note"><span data-i18n="76">Decision chain: ① a 250-day moving average with hysteresis sets the macro regime → ② in bullish regimes, Supertrend/MACD/RSI scores (0–4) select the </span><b><span data-i18n="77">base tier</span></b><span data-i18n="78"> → ③ bearish regimes select E/R/D for deep bear, dual reversal or ordinary pullback → ④ RSI≤25 in a bearish macro regime latches a minimum 0.15x floor → ⑤ the 20% volatility target </span><b><span data-i18n="79">continuously scales</span></b><span data-i18n="80"> the base tier into a raw target → ⑥ activate the 1x cap above SMA250 +15%, release at +10% or less, and preserve state between them → ⑦ skip three-day confirmation only for overheat cuts; confirm restoration and other signals, apply the existing deadband, then execute at the next open. Defensive cash earns short-term Treasury interest. </span><b><span data-i18n="81">Maximum target 1.5x.</span></b><span class="warn-banner"><span data-i18n="82">⚠ B/C/R/D/F/E are decision tiers; </span><b><span data-i18n="83">the equity curve is colored by decision tier</span></b><span data-i18n="84">, while </span><b><span data-i18n="85">actual net exposure</span></b><span data-i18n="86"> (after volatility scaling, the floor, the overextension cap, confirmation and deadband) is shown in tooltips. F means the oversold floor latch is active in a deep-bear state, retaining at least 0.15x without leverage.</span></span></div>
+<div class="note"><span data-i18n="76">Decision chain: ① a 250-day moving average with hysteresis sets the macro regime → ② in bullish regimes, Supertrend/MACD/RSI scores (0–4) select the </span><b><span data-i18n="77">base tier</span></b><span data-i18n="78"> → ③ bearish regimes select E/R/D for deep bear, dual reversal or ordinary pullback → ④ RSI≤25 in a bearish macro regime latches a minimum 0.15x floor → ⑤ the 20% volatility target </span><b><span data-i18n="79">continuously scales</span></b><span data-i18n="80"> the base tier → ⑥ cap the raw target at 1x above SMA250 +15% until the gap falls to +10% or less → ⑦ apply confirmation and the base deadband → ⑧ apply the staged QQQ floor and trade at the next open. Cash earns Treasury interest. </span><b><span data-i18n="81">Maximum target 1.5x.</span></b><span class="warn-banner"><span data-i18n="82">⚠ B/C/R/D/F/E are decision tiers; </span><b><span data-i18n="83">the equity curve is colored by decision tier</span></b><span data-i18n="84">, while </span><b><span data-i18n="85">actual net exposure</span></b><span data-i18n="86"> is shown in tooltips. A staged floor can increase the target without changing the decision tier or its color.</span></span></div>
 <div class="rules">
- <div class="rule" style="--rule-accent:#22e39a"><div class="lv"><span data-i18n="87">B · Uptrend (highest tier)</span></div><div class="ex"><span data-i18n="88">Base up to 1.5x</span></div><div class="ds"><span data-i18n="89">Base 1.5x (QQQ+QLD), scaled down by volatility; </span><b><span data-i18n="90">1x raw-target cap: activate above +15%, release at +10% or less</span></b><span data-i18n="91">. Preserve cap state in the buffer. Overheat cuts skip three-day confirmation; leverage restoration and other signals retain it, followed by the existing deadband. Leverage also requires rising SMA250 and volatility </span>&lt;<span data-i18n="92">40% for leverage eligibility.</span></div></div>
+ <div class="rule" style="--rule-accent:#22e39a"><div class="lv"><span data-i18n="87">B · Uptrend (highest tier)</span></div><div class="ex"><span data-i18n="88">Base up to 1.5x</span></div><div class="ds"><span data-i18n="89">Base 1.5x (QQQ+QLD), scaled down by volatility; </span><b><span data-i18n="90">1x raw-target cap: activate above +15%, release at +10% or less</span></b><span data-i18n="91">. The cap remains active in the buffer after a crossing. Cutting leverage for overextension skips confirmation. Restoring leverage requires three matching targets, rising SMA250 and volatility </span>&lt;<span data-i18n="92">40% for leverage eligibility.</span></div></div>
  <div class="rule" style="--rule-accent:#fbbf24"><div class="lv"><span data-i18n="93">C · Neutral bullish</span></div><div class="ex"><span data-i18n="94">Actual 0.2–1.0x</span></div><div class="ds"><span data-i18n="95">Base 1.0x (all QQQ); after volatility scaling, </span><b><span data-i18n="96">actual 0.22–1.0x, median 1.0x</span></b><span data-i18n="97">. High volatility causes the largest cuts. Price is above SMA250 with modest momentum (0–2 points), or leverage eligibility is blocked.</span></div></div>
  <div class="rule" style="--rule-accent:#38bdf8"><div class="lv"><span data-i18n="98">R · Reversal recovery</span></div><div class="ex"><span data-i18n="99">Actual about 0.2–0.75x</span></div><div class="ds"><span data-i18n="100">The SMA250 macro regime is still bearish and deep-bear conditions are absent, but </span><b><span data-i18n="101">Supertrend is bullish and the MACD histogram is positive</span></b><span data-i18n="102">. Scale the 0.75x base by volatility targeting to participate gradually in V-shaped rebounds while retaining the long-term gate.</span></div></div>
  <div class="rule" style="--rule-accent:#fb5a6b"><div class="lv"><span data-i18n="103">D · Mild pullback</span></div><div class="ex"><span data-i18n="104">Actual 0.15–0.5x</span></div><div class="ds"><span data-i18n="105">Price has exited the bullish regime below the 250-day average, but the 4% deep-bear breach or bearish indicator agreement is absent. Base 0.5x (QQQ+cash) </span><b><span data-i18n="106">is further scaled by volatility targeting</span></b><span data-i18n="107">; greater turbulence brings exposure closer to cash.</span></div></div>
  <div class="rule" style="--rule-accent:#c084fc"><div class="lv"><span data-i18n="108">F · Oversold floor</span></div><div class="ex"><span data-i18n="109">Minimum 0.15x · Unleveraged</span></div><div class="ds"><span data-i18n="110">RSI(14)≤25 in a bearish macro regime activates the latch. When deep-bear conditions would otherwise select E, retain a 0.15x QQQ floor. The latch stays active until the macro regime turns bullish; short RSI rebounds do not release it.</span></div></div>
- <div class="rule" style="--rule-accent:#94a3b8"><div class="lv"><span data-i18n="111">E · Deep bear / cash</span></div><div class="ex"><span data-i18n="112">Default 0x · Cash</span></div><div class="ds"><span data-i18n="113">Price is 4% below the 250-day average, with MACD </span>&lt;<span data-i18n="114">0 and bearish Supertrend → default cash exit. If the oversold floor latch is active, use F and retain 0.15x; remaining cash earns Treasury interest.</span></div></div>
+ <div class="rule" style="--rule-accent:#94a3b8"><div class="lv"><span data-i18n="111">E · Deep bear / cash</span></div><div class="ex"><span data-i18n="112">Default 0x · Cash</span></div><div class="ds"><span data-i18n="113">Price is 4% below the 250-day average, with MACD </span>&lt;<span data-i18n="114">0 and bearish Supertrend → default to cash. The RSI latch selects F. A staged floor can raise either target.</span></div></div>
  <div class="rule rule-vol" style="--rule-accent:#22d3ee"><div class="lv"><span data-i18n="115">★ Volatility targeting</span></div><div class="ex"><span data-i18n="116">×min(1.0, 20%÷realized vol)</span></div><div class="ds"><span data-i18n="117">Continuously scales the base tier. Volatility spikes cut leverage; scaling never increases it. Final exposure is continuous and can fall within any tier’s visual band.</span></div></div>
 </div>
 <ul class="rl">
- <li><b><span data-i18n="145">Overextension cap (V1.7.0):</span></b><span data-i18n="146"> A close/SMA250 − 1 &gt; 15% activates the restriction; release only at 10% or less. Between 10% and 15%, preserve the previous state. Cap the volatility-scaled raw target at 1x without raising lower targets. Overheat cuts skip the three-day confirmation; leverage restoration and every other signal still require three identical rounded targets. Keep the existing 0.05 rounding and 0.15x deadband. Signals form at the close and execute at the next open. Release does not force 1.5x: original momentum and volatility rules still apply. B/C tiers and colors remain unchanged.</span></li>
+ <li><b><span data-i18n="148">Staged entry (V1.8.0)</span></b><span data-i18n="149"> In a bearish regime, start watching when QQQ closes at least 20% below its highest close in 252 sessions. SMA250 must stay above its value 20 sessions earlier. When the filtered target first falls below 25%, use cash to raise it to 25%. After that opening trade, a close above all 10 prior closes raises the floor to 50%. Keep higher targets. Apply no extra confirmation or deadband.</span></li>
+ <li><b><span data-i18n="150">Exit and reset</span></b><span data-i18n="151"> If the slope test fails from the alert onward or QQQ closes at or below 92% of the first adjusted opening fill, remove the extra floor and block further entries until a bullish reset. Exit takes priority over a breakout. The base strategy continues independently. A gap before the next open can exceed the 8% trigger.</span></li>
+ <li><b><span data-i18n="145">Overextension cap (V1.7.0):</span></b><span data-i18n="146"> Above SMA250 +15%, cap the volatility-scaled raw target at 1x. Keep the cap until the gap falls to +10% or less. Reducing leverage for overextension skips confirmation. After release, leverage still needs three matching rounded targets and the usual eligibility checks.</span></li>
  <li><b><span data-i18n="118">Macro gate:</span></b><span data-i18n="119"> Exit the bullish regime below the 250-day average; re-enter only 1% above it. Asymmetric hysteresis filters false breakouts near the average.</span></li>
  <li><b><span data-i18n="120">Reversal recovery (V1.5):</span></b><span data-i18n="121"> In a bearish regime, check deep-bear conditions (E/F) first. Otherwise, if Supertrend is bullish and the MACD histogram is </span>&gt;<span data-i18n="122">0, select R: base 0.75x × volatility scaling. This restores some exposure earlier than D, without restoring leverage.</span></li>
- <li><b><span data-i18n="123">Oversold floor (V1.6):</span></b><span data-i18n="124"> RSI(14)≤25 in a bearish macro regime activates a latch, keeping final net exposure at least 0.15x until the macro regime turns bullish. The floor buys only unleveraged QQQ; R/D targets above 0.15x remain unchanged.</span></li>
+ <li><b><span data-i18n="123">Oversold floor (V1.6):</span></b><span data-i18n="124"> Bearish RSI(14) ≤ 25 sets a 0.15x minimum on the raw target until the macro regime turns bullish. This rule is independent of the staged purchases.</span></li>
  <li><b><span data-i18n="125">Momentum score (bullish regime):</span></b><span data-i18n="126"> Bullish Supertrend +1, MACD histogram </span>&gt;<span data-i18n="127">0 +1, MACD line </span>&gt;<span data-i18n="142">0 +1, RSI</span>&gt;<span data-i18n="128">50 +1; 0–2 points → all QQQ, 3–4 → QQQ+QLD (1.5x cap, MAX_EXPOSURE=1.5).</span></li>
  <li><b><span data-i18n="129">Volatility targeting (core):</span></b><span data-i18n="130"> Raw target = tier exposure ×min(1.0, 20%÷20-day annualized volatility), with a default target range of 0–1.5x (only scaled down). Then apply the SMA250 overextension cap before rounding, confirmation and deadband.</span></li>
- <li><b><span data-i18n="131">Deep-bear handling:</span></b><span data-i18n="132"> E/F requires price 4% below the 250-day average, MACD </span>&lt;<span data-i18n="133">0 and bearish Supertrend. Without the oversold latch, hold 100% cash; with it, retain a 0.15x floor. Shallow breaches remain D/R.</span></li>
- <li><b><span data-i18n="134">Confirmation and execution:</span></b><span data-i18n="135"> Round exposure to 0.05 increments and require </span><code>3</code><span data-i18n="136"> consecutive days of confirmation, then apply a </span><code>0.15x</code><span data-i18n="137"> deadband (no change if target differs from current holdings by </span>&lt;<span data-i18n="138">0.15x). Generate the signal at the close of T; existing holdings absorb overnight moves, rebalance at the T+1 open, and new holdings earn intraday returns. Full-period switching is about </span><span id="turn"></span><span data-i18n="139"> times/year, with average net exposure </span><span id="avgexp"></span><span data-i18n="143">x.</span></li>
+ <li><b><span data-i18n="131">Deep-bear handling:</span></b><span data-i18n="132"> E/F requires price 4% below the 250-day average, MACD </span>&lt;<span data-i18n="133">0 and bearish Supertrend. The raw target is 0x for E and 0.15x for F. Shallower pullbacks use D or R.</span></li>
+ <li><b><span data-i18n="134">Confirmation and execution:</span></b><span data-i18n="135"> Round the base target to 0.05x increments. Except for overheat cuts, require </span><code>3</code><span data-i18n="136"> consecutive days of confirmation, then apply a </span><code>0.15x</code><span data-i18n="137"> deadband (keep the previous base target if the change is </span>&lt;<span data-i18n="138">0.15x). Apply the staged floor last. Existing holdings earn overnight returns, then the new target takes effect at the next open. Target changes average </span><span id="turn"></span><span data-i18n="139"> times/year, with average net exposure </span><span id="avgexp"></span><span data-i18n="143">x.</span></li>
 </ul>
 </div>
 
@@ -636,19 +639,19 @@ code{
 // Language preferences affect presentation only; report-data keys stay unchanged.
 const REPORT_TRANSLATIONS = [
   {
-    "en": "QQQ/QLD Dynamic Allocation Backtest V1.7.0",
-    "zh-CN": "QQQ/QLD 动态滚仓策略回测 V1.7.0",
-    "zh-TW": "QQQ/QLD 動態滾倉策略回測 V1.7.0"
+    "en": "QQQ/QLD Dynamic Allocation Backtest V1.8.0",
+    "zh-CN": "QQQ/QLD 动态滚仓策略回测 V1.8.0",
+    "zh-TW": "QQQ/QLD 動態滾倉策略回測 V1.8.0"
   },
   {
-    "en": "QQQ · QLD — Indicator-driven leveraged allocation · V1.7.0",
-    "zh-CN": "QQQ · QLD — 技术指标驱动的杠杆滚仓 · V1.7.0",
-    "zh-TW": "QQQ · QLD — 技術指標驅動的槓桿滾倉 · V1.7.0"
+    "en": "QQQ · QLD — Indicator-driven leveraged allocation · V1.8.0",
+    "zh-CN": "QQQ · QLD — 技术指标驱动的杠杆滚仓 · V1.8.0",
+    "zh-TW": "QQQ · QLD — 技術指標驅動的槓桿滾倉 · V1.8.0"
   },
   {
-    "en": "Dynamic Allocation Backtest (V1.7.0)",
-    "zh-CN": "动态滚仓策略回测(V1.7.0)",
-    "zh-TW": "動態滾倉策略回測（V1.7.0）"
+    "en": "Dynamic Allocation Backtest (V1.8.0)",
+    "zh-CN": "动态滚仓策略回测(V1.8.0)",
+    "zh-TW": "動態滾倉策略回測（V1.8.0）"
   },
   {
     "en": "QQQ’s ",
@@ -671,14 +674,14 @@ const REPORT_TRANSLATIONS = [
     "zh-TW": "、"
   },
   {
-    "en": "deep-bear cash exit",
-    "zh-CN": "强空头清仓",
-    "zh-TW": "強空頭清倉"
+    "en": "deep-bear cash default",
+    "zh-CN": "强空头默认持有现金",
+    "zh-TW": "強空頭預設持有現金"
   },
   {
-    "en": " and the V1.7.0 overextension latch: a close more than 15% above SMA250 caps the volatility-scaled raw target at 1x until extension returns to 10% or less. Overheat cuts skip the three-day confirmation; leverage restoration and other signals retain it. The 10%–15% buffer preserves the previous state, and the existing deadband remains. Execution stays ",
-    "zh-CN": "以及 V1.7.0 过热限制：收盘价高于 SMA250 15% 开启原始目标 1x 上限，回到 10% 或以下解除。过热降杠杆不等三日确认；恢复杠杆及其他信号仍需三日确认。10%～15% 带内沿用此前状态，并保留原有死区。执行仍为",
-    "zh-TW": "以及 V1.7.0 過熱限制：收盤價高於 SMA250 15% 開啟原始目標 1x 上限，回到 10% 或以下解除。過熱降槓桿不等三日確認；恢復槓桿及其他訊號仍需三日確認。10%～15% 帶內沿用此前狀態，並保留原有死區。執行仍為"
+    "en": " and a 1x cap during overextension. In a bearish regime, a 20% drawdown can trigger staged QQQ purchases if SMA250 is still rising. The target floor starts at 25% and can rise to 50% after a breakout. The strategy uses ",
+    "zh-CN": "及过热时的 1x 上限。空头期回撤达到 20% 且 SMA250 仍上行时，可分批买入 QQQ。目标下限先设为 25%，突破后可升至 50%。执行方式为",
+    "zh-TW": "及過熱時的 1x 上限。空頭期回撤達到 20% 且 SMA250 仍上行時，可分批買入 QQQ。目標下限先設為 25%，突破後可升至 50%。執行方式為"
   },
   {
     "en": "signals at the close of day T, rebalancing at the T+1 open",
@@ -706,9 +709,9 @@ const REPORT_TRANSLATIONS = [
     "zh-TW": "目標配置不變時不做再平衡"
   },
   {
-    "en": ", with a ",
-    "zh-CN": ",且设 ",
-    "zh-TW": "，且設 "
+    "en": ". Base targets use a ",
+    "zh-CN": "，原策略目标设有 ",
+    "zh-TW": "，原策略目標設有 "
   },
   {
     "en": "0.15x deadband",
@@ -1006,9 +1009,9 @@ const REPORT_TRANSLATIONS = [
     "zh-TW": "淨槓桿暴露隨時間變化"
   },
   {
-    "en": "Exposure is the portfolio’s QQQ equivalent (0x cash → maximum target 1.5x). More than 15% above SMA250 activates a 1x cap until extension returns to 10% or less. Overheat cuts skip three-day confirmation; restoration and other signals retain it. The existing deadband remains; holdings drift between rebalances. Zoom with preset ranges, pinch (mobile), or mouse wheel (desktop), and drag horizontally to pan.",
-    "zh-CN": "敞口是组合的 QQQ 等效仓位（现金 0x → 最高目标 1.5x）。高于 SMA250 15% 开启 1x 上限，回到 10% 或以下解除。过热降杠杆不等三日确认，恢复杠杆及其他信号仍确认三日。保留原有死区；持有期间权重随价格漂移。支持预设区间、双指捏合（手机）或鼠标滚轮（电脑）缩放，放大后支持左右拖动平移。",
-    "zh-TW": "敞口是組合的 QQQ 等效倉位（現金 0x → 最高目標 1.5x）。高於 SMA250 15% 開啟 1x 上限，回到 10% 或以下解除。過熱降槓桿不等三日確認，恢復槓桿及其他訊號仍確認三日。保留原有死區；持有期間權重隨價格漂移。支援預設區間、雙指捏合（手機）或滑鼠滾輪（電腦）縮放，放大後支援左右拖動平移。"
+    "en": "Exposure is measured in QQQ equivalents. Holdings drift between target changes. Hover over a date to see whether a 25% or 50% QQQ floor raised the opening target. Zoom with presets, pinch or the mouse wheel. Drag horizontally to pan.",
+    "zh-CN": "敞口按 QQQ 等值计算。目标不变时持仓随价格漂移。悬停可查看当日开盘目标是否因 25% 或 50% 的 QQQ 下限而提高。可用预设区间、双指或滚轮缩放，横向拖动平移。",
+    "zh-TW": "敞口按 QQQ 等值計算。目標不變時持倉隨價格漂移。游標停留可查看當日開盤目標是否因 25% 或 50% 的 QQQ 下限而提高。可用預設區間、雙指或滾輪縮放，橫向拖動平移。"
   },
   {
     "en": "Allocation rules",
@@ -1036,9 +1039,9 @@ const REPORT_TRANSLATIONS = [
     "zh-TW": "連續縮放"
   },
   {
-    "en": " the base tier into a raw target → ⑥ activate the 1x cap above SMA250 +15%, release at +10% or less, and preserve state between them → ⑦ skip three-day confirmation only for overheat cuts; confirm restoration and other signals, apply the existing deadband, then execute at the next open. Defensive cash earns short-term Treasury interest. ",
-    "zh-CN": "得到原始目标 → ⑥ 高于 SMA250 15% 开启 1x 上限，回到 10% 或以下解除，带内保留此前状态 → ⑦ 仅过热降杠杆免三日确认，恢复杠杆及其他信号仍确认，经过原有死区后于次日开盘执行。避险现金获得短端国债利息。",
-    "zh-TW": "得到原始目標 → ⑥ 高於 SMA250 15% 開啟 1x 上限，回到 10% 或以下解除，帶內保留此前狀態 → ⑦ 僅過熱降槓桿免三日確認，恢復槓桿及其他訊號仍確認，經過原有死區後於次日開盤執行。避險現金獲得短端國債利息。"
+    "en": " the base tier → ⑥ cap the raw target at 1x above SMA250 +15% until the gap falls to +10% or less → ⑦ apply confirmation and the base deadband → ⑧ apply the staged QQQ floor and trade at the next open. Cash earns Treasury interest. ",
+    "zh-CN": "得到原始目标 → ⑥ 高于 SMA250 15% 时开启 1x 上限，回到 10% 或以下解除 → ⑦ 原策略执行确认和死区过滤 → ⑧ 应用分批底仓下限，下个开盘执行。现金按短期国债利率计息。",
+    "zh-TW": "得到原始目標 → ⑥ 高於 SMA250 15% 時開啟 1x 上限，回到 10% 或以下解除 → ⑦ 原策略執行確認和死區過濾 → ⑧ 套用分批底倉下限，下個開盤執行。現金按短期國債利率計息。"
   },
   {
     "en": "Maximum target 1.5x.",
@@ -1066,9 +1069,9 @@ const REPORT_TRANSLATIONS = [
     "zh-TW": "實際淨敞口"
   },
   {
-    "en": " (after volatility scaling, the floor, the overextension cap, confirmation and deadband) is shown in tooltips. F means the oversold floor latch is active in a deep-bear state, retaining at least 0.15x without leverage.",
-    "zh-CN": "（经过波动率缩放、底仓、过热限制、确认和死区）显示在悬浮提示中。F 表示深空头状态下超跌底仓锁存开启，保留至少 0.15x，不使用杠杆。",
-    "zh-TW": "（經過波動率縮放、底倉、過熱限制、確認和死區）顯示在懸浮提示中。F 表示深空頭狀態下超跌底倉鎖存開啟，保留至少 0.15x，不使用槓桿。"
+    "en": " is shown in tooltips. A staged floor can increase the target without changing the decision tier or its color.",
+    "zh-CN": "见悬浮提示。分批底仓可以提高目标敞口，决策档和颜色保持不变。",
+    "zh-TW": "見懸浮提示。分批底倉可以提高目標敞口，決策檔和顏色保持不變。"
   },
   {
     "en": "B · Uptrend (highest tier)",
@@ -1091,9 +1094,9 @@ const REPORT_TRANSLATIONS = [
     "zh-TW": "原始目標 1x 上限：高於 +15% 開啟，回到 +10% 或以下解除"
   },
   {
-    "en": ". Preserve cap state in the buffer. Overheat cuts skip three-day confirmation; leverage restoration and other signals retain it, followed by the existing deadband. Leverage also requires rising SMA250 and volatility ",
-    "zh-CN": "。缓冲区内沿用此前限制状态。过热降杠杆免三日确认，恢复杠杆及其他信号仍确认，再经过原有死区。加杠杆还需均线上行、波动率 ",
-    "zh-TW": "。緩衝區內沿用此前限制狀態。過熱降槓桿免三日確認，恢復槓桿及其他訊號仍確認，再經過原有死區。加槓桿還需均線上行、波動率 "
+    "en": ". The cap remains active in the buffer after a crossing. Cutting leverage for overextension skips confirmation. Restoring leverage requires three matching targets, rising SMA250 and volatility ",
+    "zh-CN": "。触发后在缓冲区内维持上限。过热降杠杆免确认，恢复杠杆要求连续三日目标一致、均线上行且波动率 ",
+    "zh-TW": "。觸發後在緩衝區內維持上限。過熱降槓桿免確認，恢復槓桿要求連續三日目標一致、均線上行且波動率 "
   },
   {
     "en": "40% for leverage eligibility.",
@@ -1206,9 +1209,9 @@ const REPORT_TRANSLATIONS = [
     "zh-TW": "價格低於 250 日線 4%，且 MACD"
   },
   {
-    "en": "0 and bearish Supertrend → default cash exit. If the oversold floor latch is active, use F and retain 0.15x; remaining cash earns Treasury interest.",
-    "zh-CN": "0、Supertrend 空头 → 默认清仓避险;若超跌底仓锁存已开启则显示 F 并保留 0.15x,其余现金买国债。",
-    "zh-TW": "0、Supertrend 空頭 → 預設清倉避險；若超跌底倉鎖存已開啟則顯示 F 並保留 0.15x，其餘現金買國債。"
+    "en": "0 and bearish Supertrend → default to cash. The RSI latch selects F. A staged floor can raise either target.",
+    "zh-CN": "0 且 Supertrend 为空头时默认持有现金。RSI 锁存后改用 F 档。分批底仓可提高两档的目标。",
+    "zh-TW": "0 且 Supertrend 為空頭時預設持有現金。RSI 鎖存後改用 F 檔。分批底倉可提高兩檔的目標。"
   },
   {
     "en": "★ Volatility targeting",
@@ -1256,9 +1259,9 @@ const REPORT_TRANSLATIONS = [
     "zh-TW": "超跌底倉（V1.6）："
   },
   {
-    "en": " RSI(14)≤25 in a bearish macro regime activates a latch, keeping final net exposure at least 0.15x until the macro regime turns bullish. The floor buys only unleveraged QQQ; R/D targets above 0.15x remain unchanged.",
-    "zh-CN": " 宏观空头状态下 RSI(14)≤25 即开启锁存,此后最终净敞口不低于 0.15x,直到宏观状态恢复多头。底仓只买 QQQ、不加杠杆;R 与 D 的原有目标若高于 0.15x,仍按原目标执行。",
-    "zh-TW": " 宏觀空頭狀態下 RSI(14)≤25 即開啟鎖存，此後最終淨敞口不低於 0.15x，直到宏觀狀態恢復多頭。底倉只買 QQQ、不加槓桿；R 與 D 的原有目標若高於 0.15x，仍按原目標執行。"
+    "en": " Bearish RSI(14) ≤ 25 sets a 0.15x minimum on the raw target until the macro regime turns bullish. This rule is independent of the staged purchases.",
+    "zh-CN": " 空头期 RSI(14) ≤ 25 后，原始目标下限设为 0.15x，直到宏观转多。此规则与分批买入相互独立。",
+    "zh-TW": " 空頭期 RSI(14) ≤ 25 後，原始目標下限設為 0.15x，直到宏觀轉多。此規則與分批買入相互獨立。"
   },
   {
     "en": "Momentum score (bullish regime):",
@@ -1301,9 +1304,9 @@ const REPORT_TRANSLATIONS = [
     "zh-TW": " 只有價格低於 250 日線 4%，且 MACD"
   },
   {
-    "en": "0 and bearish Supertrend. Without the oversold latch, hold 100% cash; with it, retain a 0.15x floor. Shallow breaches remain D/R.",
-    "zh-CN": "0、Supertrend 空头时,才进入 E/F;未开启超跌锁存时为 100% 现金,开启后保留 0.15x 底仓。浅破阶段维持 D/R。",
-    "zh-TW": "0、Supertrend 空頭時，才進入 E/F；未開啟超跌鎖存時為 100% 現金，開啟後保留 0.15x 底倉。淺破階段維持 D/R。"
+    "en": "0 and bearish Supertrend. The raw target is 0x for E and 0.15x for F. Shallower pullbacks use D or R.",
+    "zh-CN": "0 且 Supertrend 为空头。E、F 档原始目标分别为 0x、0.15x。浅回调使用 D 或 R 档。",
+    "zh-TW": "0 且 Supertrend 為空頭。E、F 檔原始目標分別為 0x、0.15x。淺回調使用 D 或 R 檔。"
   },
   {
     "en": "Confirmation and execution:",
@@ -1311,9 +1314,9 @@ const REPORT_TRANSLATIONS = [
     "zh-TW": "抗抖動與執行："
   },
   {
-    "en": " Round exposure to 0.05 increments and require ",
-    "zh-CN": " 敞口按 0.05 档、连续 ",
-    "zh-TW": " 敞口按 0.05 檔、連續 "
+    "en": " Round the base target to 0.05x increments. Except for overheat cuts, require ",
+    "zh-CN": " 原策略目标按 0.05x 取整。除过热降杠杆外，需连续 ",
+    "zh-TW": " 原策略目標按 0.05x 取整。除過熱降槓桿外，需連續 "
   },
   {
     "en": " consecutive days of confirmation, then apply a ",
@@ -1321,14 +1324,14 @@ const REPORT_TRANSLATIONS = [
     "zh-TW": " 日確認；再設 "
   },
   {
-    "en": " deadband (no change if target differs from current holdings by ",
-    "zh-CN": " 死区(目标偏离当前持仓 ",
-    "zh-TW": " 死區（目標偏離當前持倉 "
+    "en": " deadband (keep the previous base target if the change is ",
+    "zh-CN": " 死区（原策略目标变化 ",
+    "zh-TW": " 死區（原策略目標變化 "
   },
   {
-    "en": "0.15x). Generate the signal at the close of T; existing holdings absorb overnight moves, rebalance at the T+1 open, and new holdings earn intraday returns. Full-period switching is about ",
-    "zh-CN": "0.15x 则不动)。信号 T 日收盘生成;旧仓先承担隔夜涨跌,T+1 开盘调仓,新仓承担日内收益。全周期换手约 ",
-    "zh-TW": "0.15x 則不動）。訊號 T 日收盤產生；舊倉先承擔隔夜漲跌，T+1 開盤調倉，新倉承擔日內收益。全週期換手約 "
+    "en": "0.15x). Apply the staged floor last. Existing holdings earn overnight returns, then the new target takes effect at the next open. Target changes average ",
+    "zh-CN": "0.15x 时沿用此前目标）。最后应用分批下限。旧仓承担隔夜波动，新目标在下个开盘执行。年均切换约 ",
+    "zh-TW": "0.15x 時沿用此前目標）。最後套用分批下限。舊倉承擔隔夜波動，新目標在下個開盤執行。年均切換約 "
   },
   {
     "en": " times/year, with average net exposure ",
@@ -1366,9 +1369,34 @@ const REPORT_TRANSLATIONS = [
     "zh-TW": "過熱限制（V1.7.0）："
   },
   {
-    "en": " A close/SMA250 − 1 > 15% activates the restriction; release only at 10% or less. Between 10% and 15%, preserve the previous state. Cap the volatility-scaled raw target at 1x without raising lower targets. Overheat cuts skip the three-day confirmation; leverage restoration and every other signal still require three identical rounded targets. Keep the existing 0.05 rounding and 0.15x deadband. Signals form at the close and execute at the next open. Release does not force 1.5x: original momentum and volatility rules still apply. B/C tiers and colors remain unchanged.",
-    "zh-CN": " 收盘价/SMA250 − 1 > 15% 开启限制，只在回到 10% 或以下时解除；10%～15% 带内保留此前状态。将波动率缩放后的原始目标封顶为 1x，不抬高更低目标。过热降杠杆不等三日确认；恢复杠杆及其他信号仍须连续三日出现相同的取整目标。保留 0.05 档取整及 0.15x 死区。收盘生成信号，下个开盘执行。解除不强制回到 1.5x，仍须满足原有动量和波动率规则。B/C 档和颜色不变。",
-    "zh-TW": " 收盤價/SMA250 − 1 > 15% 開啟限制，只在回到 10% 或以下時解除；10%～15% 帶內保留此前狀態。將波動率縮放後的原始目標封頂為 1x，不抬高更低目標。過熱降槓桿不等三日確認；恢復槓桿及其他訊號仍須連續三日出現相同的取整目標。保留 0.05 檔取整及 0.15x 死區。收盤產生訊號，下個開盤執行。解除不強制回到 1.5x，仍須滿足原有動量和波動率規則。B/C 檔和顏色不變。"
+    "en": " Above SMA250 +15%, cap the volatility-scaled raw target at 1x. Keep the cap until the gap falls to +10% or less. Reducing leverage for overextension skips confirmation. After release, leverage still needs three matching rounded targets and the usual eligibility checks.",
+    "zh-CN": " 高于 SMA250 15% 时，波动率缩放后的原始目标封顶 1x，回到 10% 或以下才解除。过热降杠杆免确认，解除后恢复杠杆仍须连续三日取整目标一致，并满足原有杠杆条件。",
+    "zh-TW": " 高於 SMA250 15% 時，波動率縮放後的原始目標封頂 1x，回到 10% 或以下才解除。過熱降槓桿免確認，解除後恢復槓桿仍須連續三日取整目標一致，並滿足原有槓桿條件。"
+  },
+  {
+    "en": "Add a cash-funded QQQ floor after deep drawdowns while SMA250 is rising. Start at 25% and raise the floor to 50% on a breakout. The original six tiers remain unchanged.",
+    "zh-CN": "深跌后若 SMA250 仍上行，可用现金分批买入 QQQ。下限从 25% 起步，突破后升至 50%。保留原有六个决策档。",
+    "zh-TW": "深跌後若 SMA250 仍上行，可用現金分批買入 QQQ。下限從 25% 起步，突破後升至 50%。保留原有六個決策檔。"
+  },
+  {
+    "en": "Staged entry (V1.8.0)",
+    "zh-CN": "分批买入（V1.8.0）",
+    "zh-TW": "分批買入（V1.8.0）"
+  },
+  {
+    "en": " In a bearish regime, start watching when QQQ closes at least 20% below its highest close in 252 sessions. SMA250 must stay above its value 20 sessions earlier. When the filtered target first falls below 25%, use cash to raise it to 25%. After that opening trade, a close above all 10 prior closes raises the floor to 50%. Keep higher targets. Apply no extra confirmation or deadband.",
+    "zh-CN": " 空头期，QQQ 相对近 252 个交易日最高收盘价回撤至少 20% 时开始观察。SMA250 须持续高于 20 个交易日前的水平。过滤后的目标首次低于 25% 时，用现金补至 25%。首笔开盘成交后，若收盘价突破此前 10 日最高收盘价，下限升至 50%。保留更高目标，不再重复确认或应用死区。",
+    "zh-TW": " 空頭期，QQQ 相對近 252 個交易日最高收盤價回撤至少 20% 時開始觀察。SMA250 須持續高於 20 個交易日前的水準。過濾後的目標首次低於 25% 時，用現金補至 25%。首筆開盤成交後，若收盤價突破此前 10 日最高收盤價，下限升至 50%。保留更高目標，不再重複確認或套用死區。"
+  },
+  {
+    "en": "Exit and reset",
+    "zh-CN": "退出及重置",
+    "zh-TW": "退出及重設"
+  },
+  {
+    "en": " If the slope test fails from the alert onward or QQQ closes at or below 92% of the first adjusted opening fill, remove the extra floor and block further entries until a bullish reset. Exit takes priority over a breakout. The base strategy continues independently. A gap before the next open can exceed the 8% trigger.",
+    "zh-CN": " 从触发观察起，若均线上行条件不再满足，或收盘价不高于首笔复权开盘成交价的 92%，撤销分批下限，本轮空头期不再入场。退出优先于突破。宏观转多时重置，原策略始终独立运行。下个开盘可能跳空，实际亏损可超过 8%。",
+    "zh-TW": " 從觸發觀察起，若均線上行條件不再滿足，或收盤價不高於首筆還原開盤成交價的 92%，撤銷分批下限，本輪空頭期不再入場。退出優先於突破。宏觀轉多時重設，原策略始終獨立運作。下個開盤可能跳空，實際虧損可超過 8%。"
   }
 ];
 const REPORT_LANGUAGE_KEY = 'qqq-report-language';
@@ -1557,7 +1585,7 @@ const barValuePlugin = {
 function displayName(name){
   if(reportLanguage==='zh-CN') return name;
   if(reportLanguage==='zh-TW'){
-    if(name===STRATEGY) return name;
+    if(name===STRATEGY) return name.replace('深跌分批买入','深跌分批買入');
     return STATETW[name]||({'策略':'策略','QQQ半仓':'QQQ半倉','QQQ全仓(=买入持有QQQ)':'QQQ全倉(=買入持有QQQ)',
       'QLD全仓(=买入持有QLD)':'QLD全倉(=買入持有QLD)','QQQ+QLD(50/50)':'QQQ+QLD(50/50)'}[name])||name;
   }
@@ -1566,6 +1594,11 @@ function displayName(name){
     'QLD全仓(=买入持有QLD)':'QLD buy & hold','QQQ+QLD(50/50)':'QQQ+QLD (50/50)'}[name])||name;
 }
 const decisionName=code=>displayName(DECNM[code]||'');
+
+function stagedHint(i){
+ const floor=R.staged_dates?.[D[i]];
+ return floor?t(' · QQQ floor ',' · QQQ 分批下限 ',' · QQQ 分批下限 ')+(floor*100).toFixed(0)+'%':'';
+}
 
 // ---- latest signal ----
 const L=R.latest;
@@ -1596,6 +1629,18 @@ function renderLatest(){
    [t('Extreme panic','极端恐慌','極端恐慌'),L.extreme_panic?t('Triggered','已触发','已觸發'):t('Not triggered','未触发','未觸發'),L.extreme_panic?'dn':''],
    [t('Oversold floor latch','超跌底仓锁存','超跌底倉鎖存'),L.oversold_latch?t('On','开启','開啟'):t('Off','关闭','關閉'),L.oversold_latch?'dn':'up'],
    [t('20-day volatility','20日波动率','20日波動率'),(L.rvol*100).toFixed(0)+'%',L.rvol<0.4?'up':'dn']];
+ if(L.staged_state){
+   const stages={off:t('Off','未触发','未觸發'),watch:t('Watching','观察中','觀察中'),
+     first:t('Stage 1','第一批','第一批'),second:t('Stage 2','第二批','第二批'),
+     blocked:t('Blocked','本轮停用','本輪停用')};
+   const stop=Number.isFinite(L.staged_stop)?L.staged_stop.toFixed(2):
+     L.staged_state==='first'?t('Pending fill','等待成交','等待成交'):'—';
+   ind.push([t('252-day drawdown','252 日回撤','252 日回撤'),Number.isFinite(L.drawdown_252)?(100*L.drawdown_252).toFixed(2)+'%':'—',''],
+     [t('Base target','原策略目标','原策略目標'),L.base_exp.toFixed(2)+'x',''],
+     [t('Staged entry','分批买入','分批買入'),stages[L.staged_state]||'—',''],
+     [t('QQQ floor','QQQ 分批下限','QQQ 分批下限'),L.staged_floor?L.staged_floor.toFixed(2)+'x':'—',''],
+     [t('Closing stop','收盘止损线','收盤停損線'),stop,'']);
+ }
  document.getElementById('lind').innerHTML=ind.map(([k,v,c])=>'<div class="ind"><div class="k">'+k+'</div><div class="v '+c+'">'+v+'</div></div>').join('');
  document.getElementById('turn').textContent=R.ann_switch;
  document.getElementById('avgexp').textContent=R.avg_exp;
@@ -1749,7 +1794,7 @@ const eqChart=new Chart(document.getElementById('eqchart'),{type:'line',
  plugins:[crosshairPlugin],
  options:{responsive:true,maintainAspectRatio:false,animation:false,interaction:{mode:'index',intersect:false},
    plugins:{legend:{display:false},tooltip:{...TOOLTIP_STYLE,callbacks:{
-      title:items=>{const i=items[0].dataIndex;return D[i]+' · '+decisionName(DEC[i])+t(' · Net exposure ',' · 净敞口 ',' · 淨敞口 ')+SE[i].toFixed(2)+'x'+(PANIC.has(D[i])?t(' · Extreme panic',' · 极端恐慌',' · 極端恐慌'):'');},
+      title:items=>{const i=items[0].dataIndex;return D[i]+' · '+decisionName(DEC[i])+t(' · Net exposure ',' · 净敞口 ',' · 淨敞口 ')+SE[i].toFixed(2)+'x'+stagedHint(i)+(PANIC.has(D[i])?t(' · Extreme panic',' · 极端恐慌',' · 極端恐慌'):'');},
       labelColor:c=>{
         if(c.dataset.panic) return {borderColor:'#ff2e63',backgroundColor:'#ff2e63'};
         if(c.datasetIndex===3){
@@ -2157,7 +2202,7 @@ const expChart = new Chart(document.getElementById('expchart'),{type:'line',
  plugins:[exposureGuidesPlugin,crosshairPlugin],
  options:{responsive:true,maintainAspectRatio:false,animation:false,interaction:{mode:'index',intersect:false},
    plugins:{legend:{display:false},tooltip:{...TOOLTIP_STYLE,callbacks:{
-     title:items=>{const i=items[0].dataIndex;return D[i]+' · '+decisionName(DEC[i]);},
+     title:items=>{const i=items[0].dataIndex;return D[i]+' · '+decisionName(DEC[i])+stagedHint(i);},
      label:c=>' '+t('Exposure ','敞口 ','敞口 ')+c.parsed.y.toFixed(2)+'x'
    }}},
    scales:{
@@ -2204,21 +2249,21 @@ function renderFoot(){
 document.getElementById('foot').innerHTML=
  '数据:QQQ / QLD / ^NDX / ^IRX / ^VIX(yfinance),区间 '+R.range[0]+' 至 '+R.range[1]+'。QQQ 上市前的 ^NDX OHLC 按 QQQ 首日收盘价缩放,<b>只用于指标暖机,不计入收益</b>。'+
  '2006-06 前 QLD 由「2×QQQ 日收益 − (0.95% 费率 + 短端利率融资成本)/252」合成,与真实 QLD 重叠期日收益相关性 0.996、CAGR 偏乐观约 0.8%/年。'+
- '<br>V1.7.0 回测含 5bps/边 交易成本;避险现金按 ^IRX 短端国债利率计息;夏普用 rf=0。指标在 QQQ 上计算(仅上市前暖机段使用 ^NDX),信号 T 日收盘生成;旧仓承担隔夜涨跌,T+1 开盘调仓,新仓承担日内收益。<b>目标配置不变时不做再平衡</b>(QQQ/QLD 权重随行情漂移),仅在换档时按实际成交计成本。'+
+ '<br>V1.8.0 回测含 5bps/边 交易成本;避险现金按 ^IRX 短端国债利率计息;夏普用 rf=0。指标在 QQQ 上计算(仅上市前暖机段使用 ^NDX),信号 T 日收盘生成;旧仓承担隔夜涨跌,T+1 开盘调仓,新仓承担日内收益。<b>目标配置不变时不做再平衡</b>(QQQ/QLD 权重随行情漂移),仅在换档时按实际成交计成本。'+
  '<br>极端恐慌观察标记定义为 <b>RSI(14)≤25 且 VIX≥30</b>,仅用于标记历史与当前市场情绪,<b>不参与任何仓位、确认、死区或调仓计算</b>。'+
  '<br><b>重要:</b>历史回测不代表未来收益;杠杆 ETF 存在波动损耗与日度重置风险。本页面仅供研究与教育,非投资建议。';
  }else if(reportLanguage==='zh-TW'){
 document.getElementById('foot').innerHTML=
  '數據：QQQ / QLD / ^NDX / ^IRX / ^VIX（yfinance），區間 '+R.range[0]+' 至 '+R.range[1]+'。QQQ 上市前的 ^NDX OHLC 按 QQQ 首日收盤價縮放，<b>只用於指標暖機，不計入收益</b>。'+
  '2006-06 前 QLD 由「2×QQQ 日收益 − (0.95% 費率 + 短端利率融資成本)/252」合成，與真實 QLD 重疊期日收益相關性 0.996、CAGR 偏樂觀約 0.8%/年。'+
- '<br>V1.7.0 回測含 5bps/邊 交易成本；避險現金按 ^IRX 短端國債利率計息；夏普用 rf=0。指標在 QQQ 上計算（僅上市前暖機段使用 ^NDX），訊號 T 日收盤產生；舊倉承擔隔夜漲跌，T+1 開盤調倉，新倉承擔日內收益。<b>目標配置不變時不做再平衡</b>（QQQ/QLD 權重隨行情漂移），僅在換檔時按實際成交計成本。'+
+ '<br>V1.8.0 回測含 5bps/邊 交易成本；避險現金按 ^IRX 短端國債利率計息；夏普用 rf=0。指標在 QQQ 上計算（僅上市前暖機段使用 ^NDX），訊號 T 日收盤產生；舊倉承擔隔夜漲跌，T+1 開盤調倉，新倉承擔日內收益。<b>目標配置不變時不做再平衡</b>（QQQ/QLD 權重隨行情漂移），僅在換檔時按實際成交計成本。'+
  '<br>極端恐慌觀察標記定義為 <b>RSI(14)≤25 且 VIX≥30</b>，僅用於標記歷史與當前市場情緒，<b>不參與任何倉位、確認、死區或調倉計算</b>。'+
  '<br><b>重要：</b>歷史回測不代表未來收益；槓桿 ETF 存在波動損耗與日度重置風險。本頁面僅供研究與教育，非投資建議。';
  }else{
  document.getElementById('foot').innerHTML=
  'Data: QQQ / QLD / ^NDX / ^IRX / ^VIX (yfinance), '+R.range[0]+' to '+R.range[1]+'. Pre-listing ^NDX OHLC is scaled to QQQ’s first closing price and <b>used only for indicator warm-up, never for returns</b>. '+
  'Before 2006-06, QLD is synthesized as “2×QQQ daily return − (0.95% fee + short-term financing rate)/252”. Overlapping daily returns correlate 0.996 with actual QLD, with an optimistic CAGR bias of about 0.8%/year.'+
- '<br>V1.7.0 includes 5bps/side trading costs. Defensive cash earns ^IRX short-term Treasury interest; Sharpe uses rf=0. Indicators use QQQ (pre-listing warm-up only uses ^NDX). Signals form at the close of T; existing holdings absorb overnight moves, rebalance at the T+1 open, and new holdings earn intraday returns. <b>No rebalancing while the target allocation is unchanged</b>: QQQ/QLD weights drift, and actual traded amounts incur costs only when the allocation changes.'+
+ '<br>V1.8.0 includes 5bps/side trading costs. Defensive cash earns ^IRX short-term Treasury interest; Sharpe uses rf=0. Indicators use QQQ (pre-listing warm-up only uses ^NDX). Signals form at the close of T; existing holdings absorb overnight moves, rebalance at the T+1 open, and new holdings earn intraday returns. <b>No rebalancing while the target allocation is unchanged</b>: QQQ/QLD weights drift, and actual traded amounts incur costs only when the allocation changes.'+
  '<br>Extreme-panic observation means <b>RSI(14)≤25 and VIX≥30</b>. It marks historical and current sentiment and <b>does not affect allocation, confirmation, deadband or rebalancing</b>.'+
  '<br><b>Important:</b> historical backtests do not guarantee future returns. Leveraged ETFs carry volatility-drag and daily-reset risks. This page is for research and education only, not investment advice.';
  }

@@ -219,13 +219,13 @@ assert.equal(runScenario({ languages: ['en-US'], saved: 'zh' }).docEl.lang, 'zh-
 
 // Switching updates DOM, aria-pressed, error card, and localStorage
 const s = runScenario({ languages: ['en-US'] });
-assert.equal(s.titleEl.textContent, 'QQQ/QLD Dynamic Allocation Backtest V1.7.0');
+assert.equal(s.titleEl.textContent, 'QQQ/QLD Dynamic Allocation Backtest V1.8.0');
 assert.equal(s.langLabelEl.textContent, 'Language');
 
 s.click('zh-CN');
 assert.equal(s.docEl.lang, 'zh-CN');
 assert.equal(s.store.get('qqq-report-language'), 'zh-CN');
-assert.equal(s.titleEl.textContent, 'QQQ/QLD 动态滚仓策略回测 V1.7.0');
+assert.equal(s.titleEl.textContent, 'QQQ/QLD 动态滚仓策略回测 V1.8.0');
 assert.equal(s.langLabelEl.textContent, '语言');
 assert.match(s.errEl.innerHTML, /缺少报告数据/);
 assert.deepEqual(s.switcher.children.map(b => b.getAttribute('aria-pressed')), ['false', 'true', 'false']);
@@ -234,7 +234,7 @@ assert.equal(s.events.length, 1);
 s.click('zh-TW');
 assert.equal(s.docEl.lang, 'zh-TW');
 assert.equal(s.store.get('qqq-report-language'), 'zh-TW');
-assert.equal(s.titleEl.textContent, 'QQQ/QLD 動態滾倉策略回測 V1.7.0');
+assert.equal(s.titleEl.textContent, 'QQQ/QLD 動態滾倉策略回測 V1.8.0');
 assert.equal(s.langLabelEl.textContent, '語言');
 assert.match(s.errEl.innerHTML, /缺少報告數據/);
 assert.deepEqual(s.switcher.children.map(b => b.getAttribute('aria-pressed')), ['false', 'false', 'true']);
@@ -404,6 +404,13 @@ context.window = {
   assert.match(byId.lstatebar.innerHTML, /建議淨敞口/);
   assert.match(byId.lreb.innerHTML, /上次開盤調倉/);
   assert.match(byId.lreb.innerHTML, /過熱鎖存/);
+  // Older cached payloads have no staged fields. Add them before switching.
+  assert.doesNotMatch(byId.lind.innerHTML, /分批買入/);
+  R.staged_dates = { '2026-01-02': .25 };
+  Object.assign(R.latest, {
+    staged_state: 'second', staged_floor: .50, staged_stop: 460.5,
+    base_exp: .15, drawdown_252: -.218,
+  });
   assert.match(byId.foot.innerHTML, /數據：QQQ/);
   assert.deepEqual(Array.from(charts[2].data.labels), ['趨勢向上', '中性偏多', '反轉恢復', '溫和回調', '超跌底倉', '強空頭/現金']);
   assert.equal(charts[3].data.datasets[0].label, '淨敞口');
@@ -414,6 +421,8 @@ context.window = {
   assert.equal(context.document.documentElement.lang, 'zh-CN');
   assert.equal(byId.lstate.textContent, '趋势向上');
   assert.match(byId.lstatebar.innerHTML, /建议净敞口/);
+  assert.match(byId.lind.innerHTML, /分批买入.*第二批.*0.50x.*收盘止损线.*460.50/);
+  assert.match(byId.lind.innerHTML, /252 日回撤.*-21.80%/);
   assert.match(byId.foot.innerHTML, /数据:QQQ/);
   assert.deepEqual(Array.from(charts[2].data.labels), ['趋势向上', '中性偏多', '反转恢复', '温和回调', '超跌底仓', '强空头/现金']);
   assert.equal(charts[3].data.datasets[0].label, '净敞口');
@@ -423,6 +432,14 @@ context.window = {
   assert.equal(context.document.documentElement.lang, 'en');
   assert.equal(byId.lstate.textContent, 'Uptrend');
   assert.match(byId.lstatebar.innerHTML, /Target net exposure/);
+  assert.match(byId.lind.innerHTML, /Staged entry.*Stage 2.*Closing stop/);
+  for (const chart of [charts[0], charts[3]]) {
+    const title = chart.options.plugins.tooltip.callbacks.title;
+    assert.match(title([{dataIndex: 1}]), /QQQ floor 25%/);
+    assert.doesNotMatch(title([{dataIndex: 2}]), /QQQ floor/);
+  }
+  R.latest.staged_state = 'first';
+  R.latest.staged_stop = null;
   assert.match(byId.foot.innerHTML, /Data: QQQ/);
   assert.deepEqual(Array.from(charts[2].data.labels), ['Uptrend', 'Neutral bullish', 'Reversal recovery', 'Mild pullback', 'Oversold floor', 'Deep bear / cash']);
   assert.equal(charts[3].data.datasets[0].label, 'Net exposure');
@@ -432,6 +449,7 @@ context.window = {
   assert.equal(context.document.documentElement.lang, 'zh-TW');
   assert.match(byId.mtab.innerHTML, /QQQ全倉\(=買入持有QQQ\)/);
   assert.match(byId.eqlegend.innerHTML, /圖例開關/);
+  assert.match(byId.lind.innerHTML, /分批買入.*第一批.*等待成交/);
   assert.match(byId.ddlegend.innerHTML, /圖例開關/);
   assert.match(byId.statelegend.innerHTML, /策略決策檔（懸浮看敞口）/);
 })().catch(err => {
