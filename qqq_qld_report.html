@@ -509,6 +509,8 @@ code{
   <div class="ind-grid" id="lind"></div>
 </div></div>
 
+<div class="card" id="scenarios" hidden></div>
+
 <!-- 关键结论 -->
 <div class="card"><h2><span class="n">01</span><span data-i18n="32">Key results</span></h2>
 <div class="toggle" id="kpitog">
@@ -1602,7 +1604,41 @@ function stagedHint(i){
 
 // ---- latest signal ----
 const L=R.latest;
+function renderScenarios(){
+ const s=R.scenarios;
+ if(!s?.bands?.length) return;
+ const card=document.getElementById('scenarios');
+ const labels=[t('QQQ close (USD)','QQQ 收盘价（美元）','QQQ 收盤價（美元）'),
+   t('Change','涨跌幅','漲跌幅'),t('Tier','决策档','決策檔'),t('Next open','随后开盘','隨後開盤'),
+   t('Target exposure','目标敞口','目標敞口'),'QQQ','QLD',t('Cash','现金','現金')];
+ const move=p=>((p/L.price-1)*100).toFixed(2)+'%';
+ const pct=w=>Math.round(w*100)+'%';
+ const rows=s.bands.map(({low,high,tier,exp,staged,capped})=>{
+   const action=exp>L.exp?t('Increase','加仓','加倉'):exp<L.exp?t('Reduce','减仓','減倉'):t('Hold','维持','維持');
+   const rule=staged?t(' · Staged floor',' · 分批底仓',' · 分批底倉'):
+     capped?t(' · Overheat cap',' · 过热限制',' · 過熱限制'):'';
+   const qld=Math.max(0,exp-1);
+   const cells=[low.toFixed(2)+' – '+high.toFixed(2),move(low)+' ~ '+move(high),
+     decisionName(tier)+rule,action,exp.toFixed(2)+'x',pct(exp-2*qld),pct(qld),pct(Math.max(0,1-exp))];
+   return '<tr'+(exp===L.exp?'':' class="hl"')+'>'+cells.map(v=>'<td>'+v+'</td>').join('')+'</tr>';
+ }).join('');
+ const unchanged=s.bands.every(b=>b.exp===L.exp);
+ card.innerHTML='<h2><span class="n">◇</span>'+t('Next session scenarios','下一交易日情景分析','下一交易日情境分析')+'</h2>'+
+   '<div class="note"><b>'+s.signal_date+'</b>'+t(' opens with a target of ',' 开盘目标为 ',' 開盤目標為 ')+L.exp.toFixed(2)+'x'+
+   t('. The closing signal sets the target for ','。当日收盘信号决定 ','。當日收盤訊號決定 ')+
+   '<b>'+s.execution_date+'</b>'+t(' at the open.',' 的开盘目标。',' 的開盤目標。')+
+   (unchanged?t(' All sampled closes keep the same target.',' 所有采样价均未触发调仓。',' 所有取樣價均未觸發調倉。'):'')+'</div>'+
+   '<div class="table-wrap"><table style="white-space:nowrap"><thead><tr>'+labels.map(v=>'<th>'+v+'</th>').join('')+
+   '</tr></thead><tbody>'+rows+'</tbody></table></div>'+
+   '<p class="note" style="margin:12px 0 0">'+t('Assumed open equals the last adjusted close of $','假设开盘价等于上次复权收盘价 $','假設開盤價等於上次復權收盤價 $')+
+   L.price.toFixed(2)+t('. The actual first fill can change the staged stop. Bands are estimates from a ±15% scan in 0.1% steps. Narrow triggers may be missed. Weights are targets.',
+   '。实际首笔成交价会影响分批止损线。在 ±15% 内按 0.1% 步长估算区间，可能遗漏极窄的触发区间。配比为目标权重。',
+   '。實際首筆成交價會影響分批停損線。在 ±15% 內按 0.1% 步長估算區間，可能遺漏極窄的觸發區間。配比為目標權重。')+'</p>';
+ card.hidden=false;
+}
+
 function renderLatest(){
+ renderScenarios();
  const tierColor=DECCOL[L.dec]||'#22d3ee';
  document.getElementById('hero-card').style.setProperty('--tier-accent',tierColor);
  document.getElementById('ldate').textContent=L.date;

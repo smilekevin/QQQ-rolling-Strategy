@@ -301,7 +301,7 @@ const makeEl = (id = '') => {
 };
 
 [
-  'hero-card','ldate','lstate','lstatebar','lreb','lind','turn','avgexp',
+  'hero-card','scenarios','ldate','lstate','lstatebar','lreb','lind','turn','avgexp',
   'kpi','kpinote','dstart','dend','dapply','zreset','rangelabel',
   'ddstart','ddend','ddapply','ddreset','ddrangelabel',
   'exprangelabel','expreset','annualtable','annualnote',
@@ -406,6 +406,10 @@ context.window = {
   assert.match(byId.lreb.innerHTML, /過熱鎖存/);
   // Older cached payloads have no staged fields. Add them before switching.
   assert.doesNotMatch(byId.lind.innerHTML, /分批買入/);
+  R.scenarios = { signal_date:'2026-01-06', execution_date:'2026-01-07', bands:[
+    { low:450, high:470, tier:'C', exp:.5 }, { low:470.01, high:510, tier:'B', exp:1 },
+    { low:510.01, high:550, tier:'B', exp:1.5 },
+  ] };
   R.staged_dates = { '2026-01-02': .25 };
   Object.assign(R.latest, {
     staged_state: 'second', staged_floor: .50, staged_stop: 460.5,
@@ -421,6 +425,7 @@ context.window = {
   assert.equal(context.document.documentElement.lang, 'zh-CN');
   assert.equal(byId.lstate.textContent, '趋势向上');
   assert.match(byId.lstatebar.innerHTML, /建议净敞口/);
+  assert.match(byId.scenarios.innerHTML, /2026-01-06.*2026-01-07.*减仓.*维持.*加仓.*1.50x.*50%.*50%/);
   assert.match(byId.lind.innerHTML, /分批买入.*第二批.*0.50x.*收盘止损线.*460.50/);
   assert.match(byId.lind.innerHTML, /252 日回撤.*-21.80%/);
   assert.match(byId.foot.innerHTML, /数据:QQQ/);
@@ -432,6 +437,7 @@ context.window = {
   assert.equal(context.document.documentElement.lang, 'en');
   assert.equal(byId.lstate.textContent, 'Uptrend');
   assert.match(byId.lstatebar.innerHTML, /Target net exposure/);
+  assert.match(byId.scenarios.innerHTML, /Reduce.*Hold.*Increase/);
   assert.match(byId.lind.innerHTML, /Staged entry.*Stage 2.*Closing stop/);
   for (const chart of [charts[0], charts[3]]) {
     const title = chart.options.plugins.tooltip.callbacks.title;
