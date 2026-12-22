@@ -116,7 +116,12 @@ def download_ohlc(ticker, start):
     frame = yf.download(ticker, start=start, progress=False, auto_adjust=True)
     # 日线 Close/Adj Close 缺失时,auto_adjust 会连开高低也变成 NaN。
     # 同日正常收盘报价可恢复最新一行;不更改历史复权价格或使用盘后价。
-    expected_date = latest_completed_session(datetime.now(ZoneInfo('America/New_York')))
+    now = datetime.now(ZoneInfo('America/New_York'))
+    expected_date = latest_completed_session(now)
+    # Yahoo can supply a populated daily bar during the session. Keep the
+    # scenario anchor on the last eligible close, preserving future-date checks.
+    if not frame.empty and frame.index[-1].date() == now.date() > expected_date:
+        frame = frame.iloc[:-1].copy()
     if ticker in ('QQQ', 'QLD') and not frame.empty and (
             frame.index[-1].date() < expected_date or (
                 frame.index[-1].date() == expected_date and frame.iloc[-1][

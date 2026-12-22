@@ -99,6 +99,16 @@ class PrepareDataTests(unittest.TestCase):
         self.validation_clock = clock
         clock.now.return_value = datetime(2026, 10, 15, 20, tzinfo=ZoneInfo('America/New_York'))
 
+    def test_intraday_bar_does_not_advance_scenario_anchor(self):
+        frames, _, _ = closing_sources()
+        for hour in (12, 16, 17):
+            now = datetime(2026, 10, 16, hour, tzinfo=ZoneInfo('America/New_York'))
+            with self.subTest(hour=hour), patch.object(FixedDateTime, 'now', return_value=now):
+                self.validation_clock.now.return_value = now
+                prepare(frames, self.work)
+                self.assertEqual(validate_prices(self.work / 'prices.csv'),
+                                 '2026-10-15' if hour < 17 else '2026-10-16')
+
     def test_volume_only_tail_matches_healthy_export_exactly(self):
         frames = source_prices()
         expected = prepare(frames, self.work)
