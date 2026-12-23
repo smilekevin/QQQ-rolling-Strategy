@@ -53,11 +53,13 @@ px=df['signal_close']; high=df['signal_high']; low=df['signal_low']
 rq=df['qqq_ret']; rl=df['qld_ret']
 
 # ---------------- 指标 + 决策档(共享模块,见 indicators.py)----------------
-ind=ta.compute(px, high, low, sma_len=SMA_LEN, st_period=ST_PERIOD, st_mult=ST_MULT,
+def compute_signals(px, high, low):
+    return ta.compute(px, high, low, sma_len=SMA_LEN, st_period=ST_PERIOD, st_mult=ST_MULT,
                rvol_win=RVOL_WIN, lever_volceil=LEVER_VOLCEIL,
                bear_exit_buffer=BEAR_EXIT_BUFFER, bull_reentry_buffer=BULL_REENTRY_BUFFER,
                rsi_oversold=RSI_OVERSOLD,
                extension_threshold=EXTENSION_THRESHOLD, extension_release=EXTENSION_RELEASE)
+ind=compute_signals(px, high, low)
 macd_line=ind['macd_line']; macd_hist=ind['macd_hist']; rsi=ind['rsi']
 st=ind['st']; st_bull=ind['st_bull']; sma=ind['sma']; macro_bull=ind['macro_bull']
 deep_bear=ind['deep_bear']; floor_on=ind['oversold_latch']; rvol=ind['rvol']
@@ -94,14 +96,70 @@ W=pd.DataFrame([targets(r) for _,r in ind.iterrows()],index=ind.index,columns=['
 # ---------------- 确认过滤 + T+1 开盘执行 ----------------
 sig=((W['q']+2*W['l'])*20).round().astype(int)     # 0.05 档的净敞口签名
 confirm=ta.confirm_exposure
-confsig=confirm(sig.tolist(),CONFIRM,ind['extension_cap_active'].tolist())
-# 死区:仅当确认目标与"当前持有档"偏离 ≥ DEADBAND 才调仓,否则沿用前一日敞口
-DB=int(round(DEADBAND*20)); held=confsig[0]; ded=[]
-for v in confsig:
-    if abs(v-held)>=DB: held=v
-    ded.append(held)
-base_target=np.array(ded)/20.0
-staged=ta.staged_entry(px, df['qopen'], sma, macro_bull, base_target, STAGED_ENTRY)
+def filter_targets(px, opens, signals, signatures):
+    confirmed = confirm(signatures.tolist(), CONFIRM, signals['extension_cap_active'].tolist())
+    deadband = int(round(DEADBAND * 20))
+    held = confirmed[0]
+    filtered = []
+    for value in confirmed:
+        if abs(value - held) >= deadband:
+            held = value
+        filtered.append(held)
+    base = np.array(filtered) / 20.0
+    return base, ta.staged_entry(px, opens, signals['sma'], signals['macro_bull'], base, STAGED_ENTRY)
+
+
+def next_session_scenarios():
+    """Replay independent hypothetical closes without adding any rows to the backtest."""
+    from market_sessions import calendar
+
+    last = px.index[-1]
+    sessions = calendar().valid_days(last + pd.Timedelta(days=1), last + pd.Timedelta(days=15), tz=None)
+    day, execution = sessions[:2]
+    opening = float(px.iloc[-1])
+    closes, highs, lows, opens, signatures = (series.copy() for series in (px, high, low, df['qopen'], sig))
+    opens.loc[day] = opening
+
+    def project(cents):
+        close = cents / 100
+        closes.loc[day] = close
+        highs.loc[day] = max(opening, close)
+        lows.loc[day] = min(opening, close)
+        signals = compute_signals(closes, highs, lows)
+        row = signals.iloc[-1]
+        q, l, _ = targets(row)
+        signatures.loc[day] = int(np.rint((q + 2*l) * 20))
+        base, projected = filter_targets(closes, opens, signals, signatures)
+        exposure = float(projected.target.iloc[-1])
+        return dict(tier=ta.decide_tier(row), exp=exposure,
+                    staged=bool(exposure > base[-1]), capped=bool(row.extension_cap_active))
+
+    # Sample every 0.1 percentage point, refining observed transitions to cents.
+    # Equal endpoints can conceal narrower bands, so the report labels these estimates.
+    bands = []
+    start = round(opening * 85)
+    previous = start
+    outcome = project(start)
+    for point in range(851, 1151):
+        end = round(opening * point / 10)
+        candidate = project(end)
+        while candidate != outcome:
+            left, right = previous, end
+            while right - left > 1:
+                mid = (left + right) // 2
+                if project(mid) == outcome:
+                    left = mid
+                else:
+                    right = mid
+            bands.append(dict(low=start/100, high=left/100, **outcome))
+            start = previous = right
+            outcome = candidate if right == end else project(right)
+        previous = end
+    bands.append(dict(low=start/100, high=previous/100, **outcome))
+    return dict(signal_date=str(day.date()), execution_date=str(execution.date()), bands=bands)
+
+
+base_target, staged = filter_targets(px, df['qopen'], ind, sig)
 e_exec=staged['target'].to_numpy()
 q=np.where(e_exec<=1,e_exec,2-e_exec); l=np.where(e_exec<=1,0.0,e_exec-1.0); cash=1.0-q-l
 Wc=pd.DataFrame({'q':q,'l':l,'c':cash},index=W.index).shift(1).bfill()
@@ -165,6 +223,7 @@ def samp(s): return s.dropna()          # 日线(每个交易日一个点),支�
 staged_exec=staged['floor'].where(staged['target']>base_target).shift(1).loc[trade_index].dropna()
 stage=staged.iloc[-1]
 export={
+ 'scenarios':next_session_scenarios(),
  'variant':'V1.8.0',
  'staged_dates':{d.strftime('%Y-%m-%d'):float(v) for d,v in staged_exec.items()},
  'dates':[d.strftime('%Y-%m-%d') for d in samp(eq).index],

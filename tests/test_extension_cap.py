@@ -71,6 +71,32 @@ def fixture_prices():
 
 
 class ExtensionCapTests(unittest.TestCase):
+    def test_scenario_bands_match_next_close_and_skip_holiday(self):
+        data = fixture_prices().iloc[:340].copy()
+        data.index = pd.bdate_range(end='2025-07-03', periods=len(data))
+        bt = load_prefix('2_backtest.py', '# 基准', data)
+        result = bt['next_session_scenarios']()
+        self.assertEqual(result['signal_date'], '2025-07-07')
+        self.assertEqual(result['execution_date'], '2025-07-08')
+        self.assertEqual(bt['e_exec'][-1], 1.5)
+        bands = result['bands']
+        self.assertEqual({b['exp'] for b in bands}, {1.5, 1.0})
+        self.assertTrue(bands[-1]['capped'])
+        self.assertEqual(bands[-1]['exp'], 1.0)
+        for left, right in zip(bands, bands[1:]):
+            self.assertAlmostEqual(left['high'] + .01, right['low'])
+        opening = data.signal_close.iloc[-1]
+        for band in bands:
+            for price in (band['low'], band['high']):
+                replay = data.copy()
+                replay.loc[pd.Timestamp(result['signal_date'])] = replay.iloc[-1]
+                replay.loc[replay.index[-1], ['signal_close', 'signal_high', 'signal_low', 'qopen']] = [
+                    price, max(price, opening), min(price, opening), opening]
+                actual = load_prefix('2_backtest.py', '# 基准', replay)
+                self.assertEqual(band['exp'], actual['e_exec'][-1])
+                self.assertEqual(band['tier'], actual['DEC'].iloc[-1])
+        pd.testing.assert_frame_equal(bt['df'], data)
+
     def test_strict_thresholds_and_buffer_memory(self):
         px = pd.Series([114., 115., 115.01, 114., 110.01, 110., 114., 116.])
         sma = pd.Series(100., index=px.index)

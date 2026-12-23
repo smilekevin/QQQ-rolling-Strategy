@@ -45,6 +45,12 @@ The report defaults to English. On a first visit, a browser whose first preferre
 
 See [`CLOUDFLARE_DEPLOY.md`](./CLOUDFLARE_DEPLOY.md) for daily updates. [GitHub Actions](./.github/workflows/update-report.yml) POSTs a Workers Builds Deploy Hook at 06:30 Beijing time Tuesday–Saturday (`30 22 * * 1-5` UTC), with a manual Run workflow option. Add one repository Actions Secret, `DEPLOY_HOOK_URL`, targeting this Worker's `main` branch. Cloudflare downloads prices, builds and deploys; inspect its Builds logs for the final result. Actions success only confirms the build request was accepted. After a successful manual request and Cloudflare deployment, remove the old Worker Cron and runtime Hook variable, keeping the Deploy Hook itself. Cloudflare push deployments, PR previews, `bash build_cloudflare.sh`, `npm run deploy` and `wrangler.jsonc` stay in place. Scheduled starts may be delayed by GitHub; strategy rules are unchanged.
 
+### Next session scenarios
+
+Below the current allocation, the report groups hypothetical QQQ adjusted closes by decision tier and final target. Each row compares the following open's target with the already scheduled next-open target. A tier change alone can leave the allocation unchanged. Weights show target allocations. Actual holdings drift between trades.
+
+The scan covers ±15% from the latest close in 0.1 percentage point steps and refines visible transitions to the nearest cent. Very narrow bands may be missed. Each scenario assumes a flat open and uses the open and close as the bar extremes. A different first fill can change the staged stop. Scenarios are independent and excluded from historical results.
+
 ## 3. Strategy logic (V1.8.0)
 
 **Signals are generated at the close of T and executed at the T+1 open, without look-ahead.** Existing holdings first absorb overnight returns; the portfolio rebalances at the open, then new holdings earn intraday returns.
