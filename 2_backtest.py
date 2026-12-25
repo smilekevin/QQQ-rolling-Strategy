@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-第 2 步:回测 V1.8.0 动态滚仓策略  ->  results.json
+第 2 步:回测 V1.9.0 动态滚仓策略  ->  results.json
 
 策略(六个决策状态,连续杠杆;已去掉 QLD全仓2x 档,最高 1.5x):
   · 宏观闸门:多头跌破 250 日均线即退出;熊市后需站上均线 1% 才恢复多头。
@@ -15,6 +15,7 @@
   · 过热限制(V1.7):高于 SMA250 15% 开启,回到 10% 或以下解除;原始目标封顶 1x,过热降杠杆免三日确认,恢复及其他信号仍确认。
   · 抗抖动:  净敞口按 0.05 档、连续 CONFIRM 日确认才切换;信号 T 日收盘生成、T+1 开盘执行。
   · V1.8:死区后叠加深跌分批底仓,只用现金补 QQQ，趋势转弱、转多或触发止损时撤回下限。
+  · V1.9:空头 RSI≤35 时临时增配 15 个百分点 QQQ，最多补至 50%，分批价格止损优先。
   · 现金按 ^IRX 短端国债利率计息;每次调仓计 COST_BPS 单边成本。
 
 运行:  python 2_backtest.py   (需先跑完 1_prepare_data.py 生成 prices.csv)
@@ -106,7 +107,8 @@ def filter_targets(px, opens, signals, signatures):
             held = value
         filtered.append(held)
     base = np.array(filtered) / 20.0
-    return base, ta.staged_entry(px, opens, signals['sma'], signals['macro_bull'], base, STAGED_ENTRY)
+    return base, ta.staged_entry(px, opens, signals['sma'], signals['macro_bull'], base,
+                                 STAGED_ENTRY, rsi=signals['rsi'])
 
 
 def next_session_scenarios():
@@ -132,7 +134,10 @@ def next_session_scenarios():
         base, projected = filter_targets(closes, opens, signals, signatures)
         exposure = float(projected.target.iloc[-1])
         return dict(tier=ta.decide_tier(row), exp=exposure,
-                    staged=bool(exposure > base[-1]), capped=bool(row.extension_cap_active))
+                    staged=bool(projected.staged_target.iloc[-1] > base[-1]),
+                    rsi_add=float(projected.rsi_add.iloc[-1]),
+                    price_stopped=bool(projected.price_stopped.iloc[-1]),
+                    capped=bool(row.extension_cap_active))
 
     # Sample every 0.1 percentage point, refining observed transitions to cents.
     # Equal endpoints can conceal narrower bands, so the report labels these estimates.
@@ -185,7 +190,7 @@ def metrics(e):
                 best_yr=yr.max(),worst_yr=yr.min())
 def rebased(s,start): s2=s[s.index>=start]; return s2/s2.iloc[0]
 
-series={'策略(V1.8.0深跌分批买入)':eq,'QQQ半仓':st_half,'QQQ全仓(=买入持有QQQ)':bh_qqq,
+series={'策略(V1.9.0超卖加仓)':eq,'QQQ半仓':st_half,'QQQ全仓(=买入持有QQQ)':bh_qqq,
         'QQQ+QLD(50/50)':st_blend,'QLD全仓(=买入持有QLD)':bh_qld}
 M ={k:metrics(v)            for k,v in series.items()}
 M2={k:metrics(rebased(v,'2006-06-22')) for k,v in series.items()}
@@ -220,11 +225,13 @@ print(f"\n平均净敞口 {exp.mean():.2f}x  年化换手(单边) {turn.sum()/(l
 # ---------------- 导出 results.json(供报告使用)----------------
 def samp(s): return s.dropna()          # 日线(每个交易日一个点),支持按日缩放
 # Apply the same next-open alignment as Wc. Keep the six decision tiers intact.
-staged_exec=staged['floor'].where(staged['target']>base_target).shift(1).loc[trade_index].dropna()
+staged_exec=staged['floor'].where(staged['staged_target']>base_target).shift(1).loc[trade_index].dropna()
+rsi_exec=staged['rsi_add'].where(staged['rsi_add']>0).shift(1).loc[trade_index].dropna()
 stage=staged.iloc[-1]
 export={
  'scenarios':next_session_scenarios(),
- 'variant':'V1.8.0',
+ 'variant':'V1.9.0',
+ 'rsi_add_dates':{d.strftime('%Y-%m-%d'):float(v) for d,v in rsi_exec.items()},
  'staged_dates':{d.strftime('%Y-%m-%d'):float(v) for d,v in staged_exec.items()},
  'dates':[d.strftime('%Y-%m-%d') for d in samp(eq).index],
  'equity':{'strategy':samp(eq).round(3).tolist(),'qqq':samp(bh_qqq).round(3).tolist(),
@@ -249,6 +256,8 @@ export={
            'st_level':round(float(st.iloc[-1]),2),'rvol':round(float(rvol.iloc[-1]),3),
            'vix':round(float(vix.iloc[-1]),1),'extreme_panic':bool(panic.iloc[-1]),
            'staged_state':stage['state'],'staged_floor':float(stage['floor']),
+           'staged_target':float(stage['staged_target']),'rsi_add':float(stage['rsi_add']),
+           'price_stopped':bool(stage['price_stopped']),
            'staged_stop':None if pd.isna(stage['stop']) else round(float(stage['stop']),2),
            'base_exp':float(base_target[-1]),
            'drawdown_252':None if pd.isna(stage['drawdown']) else round(float(stage['drawdown']),6),

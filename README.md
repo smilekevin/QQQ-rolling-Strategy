@@ -2,7 +2,7 @@
 
 A strategy that uses technical indicators (MACD / RSI / Supertrend + a 250-day trend gate) to switch dynamically between **cash → a small QQQ allocation → all QQQ → QQQ+QLD (maximum target 1.5x)**, with a full historical backtest and an interactive HTML report.
 
-**V1.8.0 candidate** adds a 25% → 50% QQQ target floor after deep drawdowns. The V1.7.0 base strategy continues to run independently. The rule has only seven historical entry episodes through 2026-12-18.
+**V1.9.0 candidate** temporarily adds up to 15 percentage points of QQQ in a bearish regime when RSI(14) ≤ 35. The V1.8.0 staged price stop takes priority. The six decision tiers and base confirmation rules stay unchanged.
 
 ---
 
@@ -11,13 +11,13 @@ A strategy that uses technical indicators (MACD / RSI / Supertrend + a 250-day t
 | File | Purpose | Output |
 |---|---|---|
 | `1_prepare_data.py` | Download ^NDX/QQQ/QLD/^IRX/^VIX, warm up indicators with NDX and synthesize pre-2006 QLD | `prices.csv` |
-| `indicators.py` | Shared indicators (MACD/RSI/Supertrend/regime gate), decision tiers, warm-up, panic observation and staged-entry rules | — |
+| `indicators.py` | Shared indicators (MACD/RSI/Supertrend/regime gate), decision tiers, warm-up, panic observation and both QQQ additions | — |
 | `execution.py` | Shared T+1 opening execution engine, reused by backtesting, optimization and ablation | — |
-| `2_backtest.py` | Calculate indicators, run the V1.8.0 backtest and export results | `results.json` |
+| `2_backtest.py` | Calculate indicators, run the V1.9.0 backtest and export results | `results.json` |
 | `3_generate_report.py` | Generate data for the fixed interactive HTML shell | `report_data.js` |
 | `_headers` | Cloudflare static-asset cache rules to keep the HTML shell and daily data in sync | — |
 | `daily_check.py` | Calculate the post-close target exposure and suggest holding or rebalancing | Terminal output |
-| `ablation.py` | Compare V1.8.0 with V1.7.0 and individual indicator removals | Terminal output |
+| `ablation.py` | Compare V1.9.0, V1.8.0, V1.7.0 and individual indicator removals | Terminal output |
 | `README.md` | This guide | — |
 
 > `opt.py` is an optional parameter-robustness and training/validation script; see Section 5.
@@ -39,7 +39,7 @@ python 3_generate_report.py   # Generate report_data.js (daily data; not committ
 open qqq_qld_report.html      # macOS; double-click the file on Windows
 ```
 
-Rerun these three steps to refresh the latest trading day. `qqq_qld_report.html` is a fixed page shell; daily data lives in the gitignored `report_data.js`, alongside the ignored `prices.csv` and `results.json`. Deploy `_headers` with the HTML so browsers and Cloudflare revalidate daily data. The page generates an hourly Shanghai-time cache key, `report_data.js?v=1.8.0-YYYY-MM-DD-HH`. The HTML does not need an hourly update; keep the `1.8.0` cache version synchronized when the report version changes.
+Rerun these three steps to refresh the latest trading day. `qqq_qld_report.html` is a fixed page shell; daily data lives in the gitignored `report_data.js`, alongside the ignored `prices.csv` and `results.json`. Deploy `_headers` with the HTML so browsers and Cloudflare revalidate daily data. The page generates an hourly Shanghai-time cache key, `report_data.js?v=1.9.0-YYYY-MM-DD-HH`. The HTML does not need an hourly update; keep the `1.9.0` cache version synchronized when the report version changes.
 
 The report defaults to English. On a first visit, a browser whose first preferred language is Traditional Chinese (`zh-TW`, `zh-HK`, `zh-MO`, `zh-Hant*`) sees Traditional Chinese (`zh-TW`), while other Chinese variants (`zh`, `zh-CN`, `zh-SG`, `zh-Hans*`) see Simplified Chinese (`zh-CN`). The **EN / 简中 / 繁中 switch at the top right** changes the whole report, including charts, tooltips, live indicators and explanatory text. A manual choice is remembered in local storage and takes priority on later visits. Switching languages preserves the selected periods and chart ranges. When storage is unavailable, the switch still works for the current page.
 
@@ -51,7 +51,7 @@ Below the current allocation, the report groups hypothetical QQQ adjusted closes
 
 The scan covers ±15% from the latest close in 0.1 percentage point steps and refines visible transitions to the nearest cent. Very narrow bands may be missed. Each scenario assumes a flat open and uses the open and close as the bar extremes. A different first fill can change the staged stop. Scenarios are independent and excluded from historical results.
 
-## 3. Strategy logic (V1.8.0)
+## 3. Strategy logic (V1.9.0)
 
 **Signals are generated at the close of T and executed at the T+1 open, without look-ahead.** Existing holdings first absorb overnight returns; the portfolio rebalances at the open, then new holdings earn intraday returns.
 
@@ -73,13 +73,40 @@ The report separately marks **RSI(14)≤25 and VIX≥30** as extreme panic. This
 7. **Staged QQQ entry (V1.8.0)** uses cash after the base filters. It can only raise a target and it never buys QLD.
    - In a bearish regime, start watching at the first close at least 20% below the highest of the last 252 closes, including today. From that day onward, SMA250 must stay strictly above its level 20 sessions earlier. A rebound inside the 20% threshold leaves the watch active.
    - When the filtered base target first falls below 0.25x, raise it to 0.25x for the next open. Starting at the close of the fill day, a close strictly above the previous ten closes raises the floor to 0.50x. Higher base targets still apply.
-   - A failed slope test, even on the alert day, or a close at or below 92% of the **first adjusted entry open** disables the floor for the rest of the bearish regime. Exit takes priority over a breakout. A bullish regime clears all staged state. The independent RSI rule can still hold QQQ.
+   - A failed slope test, even on the alert day, or a close at or below 92% of the **first adjusted entry open** disables the floor for the rest of the bearish regime. Exit takes priority over a breakout. A bullish regime clears all staged state. The original RSI ≤ 25 latch can still hold QQQ.
    - Apply no second confirmation or deadband. All target changes trade at the next open. An overnight gap can turn the 8% closing trigger into a larger loss.
-8. **Opening execution** charges 5 bp per side on actual trades. Cash earns ^IRX interest. Weights drift while the final target stays unchanged.
+8. **Temporary QQQ addition (V1.9.0)** uses the daily target after the staged floor. In a bearish regime with full-precision RSI(14) ≤ 35 and a target below 0.50x, use cash to raise it by 0.15x, capped at 0.50x. Examples include 0 → 0.15x, 0.25x → 0.40x and 0.45x → 0.50x. Leave higher targets unchanged.
+   - Recalculate at each close, including when the base strategy is in cash. The addition expires when the condition ends. It never compounds, buys QLD, changes the RSI ≤ 25 latch or feeds back into confirmation. Apply changes at the next open with no second deadband.
+   - A staged **price stop** blocks the addition from that close until the macro regime turns bullish, even if the slope fails on the same close. A slope failure alone disables only the staged floor. A standalone RSI addition has no separate stop.
+9. **Opening execution** charges 5 bp per side on actual trades. Cash earns ^IRX interest. Weights drift while the final target stays unchanged.
 
 Volatility scaling makes actual net exposure **continuous from 0 (cash) to a 1.5x target**. The six B/C/R/D/F/E decision tiers alone do not describe the actual holdings.
 
 ## 4. Backtest results (1999-03 onward, including costs)
+
+### Temporary RSI addition compared with V1.8.0
+
+The same 6,992 trading sessions from **1999-03-11 through 2026-12-24** use next-open execution, 5 bp per side, daily ^IRX and drifting weights between target changes. QLD is synthetic before its listing. Subperiods rebase at the first close. Run `python ablation.py` on the same `prices.csv` to compare V1.9, V1.8 and V1.7 for the full period, actual QLD and 2020 onward. Refreshing prices can change these figures.
+
+| Period | V1.8 CAGR | V1.9 CAGR | V1.8 max drawdown | V1.9 max drawdown |
+|---|---:|---:|---:|---:|
+| Full history | 15.52% | 15.96% | −22.66% | −22.44% |
+| Actual QLD from 2006-06-22 | 18.19% | 18.70% | −22.50% | −22.44% |
+| From 2010 | 19.02% | 19.32% | −22.44% | −22.44% |
+| From 2020 | 19.57% | 20.21% | −22.44% | −22.44% |
+| Last five years | 16.23% | 17.10% | −18.19% | −18.83% |
+
+The addition raised 116 opening targets across 45 runs, including 63 days when the strategy would have stayed fully in cash. Rebalances increased from 330 to 407 and annual one-way turnover rose from 6.98x to 7.35x. Full-period Sharpe rose from 0.9025 to 0.9206. The table counts trading sessions from a common portfolio peak to the first close back at that level.
+
+| Peak date | V1.8 drawdown | V1.9 drawdown | V1.8 recovery | V1.9 recovery |
+|---|---:|---:|---:|---:|
+| 2000-03-27 | −22.66% | −21.51% | 865 | 861 |
+| 2007-10-31 | −22.50% | −20.10% | 510 | 468 |
+| 2020-02-19 | −22.44% | −22.44% | 99 | 99 |
+| 2021-11-19 | −15.96% | −13.57% | 379 | 373 |
+| 2025-02-19 | −18.19% | −18.83% | 102 | 102 |
+
+**Selection risk.** We compared several ways to re-enter the market and added the price-stop guard after examining the historical episodes. Only October 2000 triggered that guard. About 88% of the incremental log return since 2019 came from 2022. The 2025 decline deepened, and the extra trades increase sensitivity to execution costs. This analysis has no untouched validation period.
 
 ### Staged entry compared with V1.7.0
 
@@ -133,14 +160,14 @@ V1.7.0 adds SMA250 15% activation / 10% release hysteresis after volatility scal
 
 ## 5. Parameter research and overfitting
 
-The backtest exposes parameters in `CONFIG` at the top of `2_backtest.py`. All four entrypoints share the defaults in `indicators.StagedEntryConfig`.
+The backtest exposes parameters in `CONFIG` at the top of `2_backtest.py`. All four entrypoints share the defaults in `indicators.StagedEntryConfig` and the `RSI_ADD_*` constants in `indicators.py`.
 
 - **Train in-sample and validate out-of-sample:** `opt.py` reports each parameter set separately for training (≤2012) and validation (2013+). Both must perform reasonably.
 - **Find plateaus, not peaks:** neighboring values should work similarly. `SMA_LEN` performs well at 250/300, so 250 was chosen. `VOL_TARGET` from 0.14–0.25 produces similar results.
 - **Change little, with a reason:** stacking individually optimal parameters often performs worse than changing one; this is overfitting.
 - **Recognize limits:** maintaining leverage through both the 2000/2008 crashes while demanding high returns is unrealistic. The current drawdown control relies on the trend gate, volatility scaling and exposure caps working together; its historical maximum is not a risk limit.
 
-Run `python opt.py` after generating `prices.csv`. It prints the volt×VOL_CAP grid under V1.8.0 opening execution, one-dimensional sensitivities, hysteresis scans around 4%/1%, R-tier exposure sensitivity and an RSI threshold×floor grid.
+Run `python opt.py` after generating `prices.csv`. It prints the volt×VOL_CAP grid under V1.9.0 opening execution, one-dimensional sensitivities, hysteresis scans around 4%/1%, R-tier exposure sensitivity and a grid for the persistent RSI floor. The temporary addition stays fixed in that grid.
 
 ### Daily post-close execution (`daily_check.py`)
 
@@ -149,12 +176,12 @@ python daily_check.py                 # Target exposure and QQQ/QLD/cash allocat
 python daily_check.py --current 0.66  # Supply current net exposure for hold/rebalance guidance
 ```
 
-The daily check replays the full signal history to reconstruct the first fill and any lockout. It shows the filtered base target, 252-session drawdown, stage and closing stop when available.
+The daily check replays the full signal history to reconstruct the first fill and any lockout. It shows the filtered base target, 252-session drawdown, stage, closing stop, target after the floor and temporary addition or price-stop suspension.
 
 - **Rebalance at key boundaries:** invested ↔ cash, or unleveraged ↔ QLD leverage (the 1.0 boundary).
-- **Follow staged target changes** at the next open, including a 0.15x to 0.25x entry or a small exit.
+- **Follow staged or temporary target changes** at the next open, including a 0.05x increase or exit.
 - **Other changes within the same region** use a 0.15x current-exposure tolerance for the optional CLI guidance.
-- Daily checks are acceptable and produced the shallowest backtest drawdowns. The V1.8.0 snapshot averages 11.9 target changes a year.
+- Daily checks are acceptable and produced the shallowest backtest drawdowns. The V1.9.0 snapshot averages 14.7 target changes a year.
 
 ## 6. Data and methodology
 

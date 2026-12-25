@@ -4,7 +4,7 @@
 
 被 2_backtest.py、daily_check.py 共用,确保"指标 + 决策逻辑"只有一份实现,
 避免改一处忘改另一处(见 CLAUDE.md 第 9 节)。opt.py / ablation.py 因需要
-扫描不同参数、各自内联了指标,但复用本模块的过热锁存、敞口上限、确认过滤及分批底仓。
+扫描不同参数、各自内联了指标,但复用本模块的过热锁存、敞口上限、确认过滤、分批底仓和超卖加仓。
 
 约定:所有指标基于 QQQ 收盘价;需要 high/low 计算 Supertrend 的真实 ATR。
 """
@@ -14,6 +14,9 @@ import numpy as np, pandas as pd
 
 EXTREME_PANIC_RSI = 25
 EXTREME_PANIC_VIX = 30
+RSI_ADD_THRESHOLD = 35
+RSI_ADD_SIZE = .15
+RSI_ADD_CAP = .50
 
 def extreme_panic(rsi_values, vix_values):
     """观察标记:RSI<=25 且 VIX>=30,不参与策略决策。"""
@@ -109,15 +112,18 @@ class StagedEntryConfig:
     stop: float = .08
 
 
-def staged_entry(px, qopen, sma, macro_bull, base, config=StagedEntryConfig()):
-    """Apply the cash-funded QQQ floor to *closing* targets after the deadband.
+def staged_entry(px, qopen, sma, macro_bull, base, config=StagedEntryConfig(), *, rsi=None):
+    """Apply the staged floor, then the temporary QQQ addition, to closing targets.
 
     The caller shifts the result once. The first raised target is pending until
     the following open. Its adjusted fill anchors both stages' closing stop.
-    Neither the floor nor a lockout feeds back into the original filters.
+    Only a price stop locks out the RSI addition. Omit rsi for the V1.8 control.
+    Neither adjustment feeds back into the original filters.
     """
     if len(base) != len(px) or not all(s.index.equals(px.index) for s in (qopen, sma, macro_bull)):
         raise ValueError('Staged entry requires aligned prices and indicators')
+    if rsi is not None and not rsi.index.equals(px.index):
+        raise ValueError('RSI must align with staged entry dates')
     if not (0 < config.first <= config.second <= 1 and
             0 < config.stop < 1 and 0 < config.drawdown < 1 and
             min(config.lookback, config.slope_days, config.breakout_days) > 0):
@@ -131,6 +137,8 @@ def staged_entry(px, qopen, sma, macro_bull, base, config=StagedEntryConfig()):
     target = np.array(base, dtype=float, copy=True)
     floors = np.zeros(len(px))
     stops = np.full(len(px), np.nan)
+    price_stopped = np.zeros(len(px), dtype=bool)
+    stopped = False
     states = []
     state = 'off'
     stop_price = None
@@ -141,6 +149,7 @@ def staged_entry(px, qopen, sma, macro_bull, base, config=StagedEntryConfig()):
             zip(valid, deep, rising, px, qopen, prior_high)):
         if not bear:
             state, stop_price = 'off', None
+            stopped = False
         elif state != 'blocked':
             if state == 'off' and alert:
                 state = 'watch'
@@ -148,7 +157,9 @@ def staged_entry(px, qopen, sma, macro_bull, base, config=StagedEntryConfig()):
                 if not np.isfinite(opening) or opening <= 0:
                     raise ValueError(f'Missing adjusted QQQ entry open on {px.index[i]}')
                 stop_price = opening * (1 - config.stop)
-            if state != 'off' and (not up or (stop_price is not None and close <= stop_price)):
+            # Test price even if the slope also fails on the first fill day.
+            stopped = stop_price is not None and close <= stop_price
+            if state != 'off' and (not up or stopped):
                 state, stop_price = 'blocked', None
             elif state == 'watch' and target[i] < config.first:
                 state = 'first'
@@ -160,9 +171,19 @@ def staged_entry(px, qopen, sma, macro_bull, base, config=StagedEntryConfig()):
             target[i] = max(target[i], floors[i])
             if stop_price is not None:
                 stops[i] = stop_price
+        price_stopped[i] = stopped
         states.append(state)
 
-    return pd.DataFrame({'target': target, 'state': states, 'floor': floors,
+    # Always start from today's V1.8 target, never yesterday's temporary position.
+    staged_target = target
+    if rsi is not None:
+        eligible = valid & ~price_stopped & rsi.le(RSI_ADD_THRESHOLD) & (staged_target < RSI_ADD_CAP)
+        raised = np.minimum(staged_target + RSI_ADD_SIZE, RSI_ADD_CAP).round(2)
+        target = np.where(eligible, raised, staged_target)
+
+    return pd.DataFrame({'target': target, 'staged_target': staged_target,
+                         'rsi_add': (target - staged_target).round(2), 'price_stopped': price_stopped,
+                         'state': states, 'floor': floors,
                          'stop': stops, 'drawdown': drawdown}, index=px.index)
 
 

@@ -1,10 +1,10 @@
 # -*- coding: utf-8 -*-
-# V1.8.0 消融实验:在当前策略口径下分别去掉分批底仓 / MACD / RSI / Supertrend。
+# V1.9.0 消融实验:对比 V1.8 / V1.7 及去掉 MACD / RSI / Supertrend 的版本。
 #
-# 默认逻辑与 2_backtest.py V1.8.0 对齐:4%/1% 宏观滞回、VOL_CAP=1.0、
+# 默认逻辑与 2_backtest.py V1.9.0 对齐:4%/1% 宏观滞回、VOL_CAP=1.0、
 # MAX_EXPOSURE=1.5、R=0.75x / D=0.5x * 波动率目标、RSI<=25 后 0.15x 底仓、
 # SMA250 15%/10% 过热锁存,过热降杠杆免三日确认,恢复及其他基础信号仍确认、
-# 0.15x 死区后按条件补至 25% / 50% QQQ、T+1 开盘执行、目标不变时不再平衡。
+# 0.15x 死区后应用分批底仓和临时超卖加仓、T+1 开盘执行、目标不变时不再平衡。
 import os
 import sys
 import pandas as pd
@@ -91,7 +91,7 @@ ind = pd.DataFrame({
 })
 
 
-def build(use_macd=True, use_rsi=True, use_st=True, use_staged=True):
+def build(use_macd=True, use_rsi=True, use_st=True, use_staged=True, use_rsi_add=True):
     exp = []
     floor_active = False
     for _, r in ind.iterrows():
@@ -135,7 +135,7 @@ def build(use_macd=True, use_rsi=True, use_st=True, use_staged=True):
             mx += 1
             pts += int(r['rsi'] > 50)
 
-        # Full V1.8.0 uses 3 of 4 points for B. In ablations, keep the same
+        # Full V1.9.0 uses 3 of 4 points for B. In ablations, keep the same
         # "roughly 75% of available momentum checks are bullish" threshold.
         need = int(np.ceil(0.75 * mx)) if mx else 999
         e = MAX_EXPOSURE if pts >= need else 1.0
@@ -159,7 +159,8 @@ def build(use_macd=True, use_rsi=True, use_st=True, use_staged=True):
 
     e = np.array(ded) / 20.0
     if use_staged:
-        e = staged_entry(px, df['qopen'], sma, macro, e)['target'].to_numpy()
+        add_rsi = rsi if use_rsi and use_rsi_add else None
+        e = staged_entry(px, df['qopen'], sma, macro, e, rsi=add_rsi)['target'].to_numpy()
     q = np.where(e <= 1.0, e, 2.0 - e)
     l = np.where(e <= 1.0, 0.0, e - 1.0)
     cash = 1.0 - q - l
@@ -188,7 +189,8 @@ def sub(e, s='2006-06-22'):
 
 
 configs = [
-    ('V1.8.0 完整(3指标)', dict()),
+    ('V1.9.0 完整(3指标)', dict()),
+    ('V1.8.0 无临时超卖加仓', dict(use_rsi_add=False)),
     ('V1.7.0 无分批底仓', dict(use_staged=False)),
     ('去掉 MACD', dict(use_macd=False)),
     ('去掉 RSI', dict(use_rsi=False)),
@@ -213,7 +215,7 @@ for start in ('2006-06-22', '2020-01-01'):
         cg, md, cal, sh, tot = sub(curve, start)
         print(f"{name:<20}{cg*100:>7.2f}%{tot*100:>8.2f}%{md*100:>8.2f}%{cal:>8.2f}")
 
-base = res['V1.8.0 完整(3指标)']
+base = res[configs[0][0]]
 print("\n相对完整版的变化:")
 for name, _ in configs[1:]:
     cg, md, cal, sh, tot, ae, at = res[name]
