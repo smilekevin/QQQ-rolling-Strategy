@@ -10,14 +10,50 @@ import indicators as ta
 class StagedEntryTests(unittest.TestCase):
     config = ta.StagedEntryConfig(lookback=3, slope_days=1, breakout_days=2)
 
-    def apply(self, closes, *, opens=None, sma=None, bull=None, base=None):
+    def apply(self, closes, *, opens=None, sma=None, bull=None, base=None, rsi=None):
         n = len(closes)
         return ta.staged_entry(
             pd.Series(closes, dtype=float),
             pd.Series(opens if opens is not None else closes, dtype=float),
             pd.Series(sma if sma is not None else range(n), dtype=float),
             pd.Series(bull if bull is not None else [False] * n),
-            base if base is not None else [.15] * n, self.config)
+            base if base is not None else [.15] * n, self.config,
+            rsi=None if rsi is None else pd.Series(rsi, dtype=float))
+
+    def test_daily_add_uses_unrounded_rsi_and_never_stacks_or_cuts(self):
+        base = [0, 0, .15, .15, .40, .45, .50, .75, 1.50, .15, .15]
+        rsi = [35, 34, 35, 35.001, 34, 34, 34, 34, 34, np.nan, 20]
+        result = self.apply([100] * len(base), base=base, rsi=rsi,
+                            bull=[False] * (len(base) - 1) + [True])
+        self.assertEqual(result.staged_target.tolist(), base)
+        self.assertEqual(result.target.tolist(), [.15, .15, .30, .15, .50, .50,
+                                                   .50, .75, 1.50, .15, .15])
+        self.assertEqual(result.rsi_add.tolist(), [.15, .15, .15, 0, .10, .05, 0, 0, 0, 0, 0])
+        self.assertTrue(result.stop.isna().all())
+
+    def test_no_add_before_qqq_listing_or_sma_or_with_misaligned_rsi(self):
+        result = self.apply([100] * 3, opens=[np.nan, 100, 100], sma=[98, np.nan, 99],
+                            rsi=[30] * 3)
+        self.assertEqual(result.rsi_add.tolist(), [0, 0, .15])
+        with self.assertRaisesRegex(ValueError, 'RSI'):
+            self.apply([100, 100], rsi=pd.Series([30, 30], index=[1, 0]))
+
+    def test_price_stop_alone_or_with_slope_failure_blocks_both_until_reset(self):
+        for slope in (4, 2):
+            with self.subTest(slope=slope):
+                result = self.apply([100, 100, 80, 92, 88, 100, 99],
+                                    opens=[100, 100, 80, 100, 90, 89, 100],
+                                    sma=[1, 2, 3, slope, 5, 6, 7], rsi=[30] * 7,
+                                    bull=[False] * 5 + [True, False])
+                self.assertEqual(result.staged_target.iloc[2], .25)
+                self.assertEqual(result.price_stopped.tolist(), [False] * 3 + [True] * 2 + [False] * 2)
+                self.assertEqual(result.target.tolist()[2:], [.40, .15, .15, .15, .30])
+
+    def test_slope_only_blocks_staged_floor_but_allows_temporary_add(self):
+        result = self.apply([100, 100, 80, 79, 75], sma=[1, 2, 3, 2, 4], rsi=[30] * 5)
+        self.assertEqual(result.state.tolist()[2:], ['first', 'blocked', 'blocked'])
+        self.assertFalse(result.price_stopped.any())
+        self.assertEqual(result.target.tolist()[2:], [.40, .30, .30])
 
     def test_wait_for_binding_floor_and_fill_before_breakout(self):
         closes = [100, 100, 80, 81, 81, 82, 83, 84]

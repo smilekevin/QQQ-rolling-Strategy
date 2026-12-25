@@ -16,7 +16,7 @@ import indicators as ta
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def load_prefix(filename, marker, prices, **overrides):
+def load_prefix(filename, marker, prices, *, argv=(), **overrides):
     tree = ast.parse((ROOT / filename).read_text().split(marker)[0])
     for node in tree.body:
         if isinstance(node, ast.Assign):
@@ -38,7 +38,7 @@ def load_prefix(filename, marker, prices, **overrides):
         stack.enter_context(patch('pandas.read_csv', return_value=prices.copy()))
         stack.enter_context(patch('os.path.exists', return_value=True))
         stack.enter_context(patch.dict(sys.modules, {'yfinance': fake_yf}))
-        stack.enter_context(patch.object(sys, 'argv', [filename]))
+        stack.enter_context(patch.object(sys, 'argv', [filename, *argv]))
         exec(compile(tree, str(ROOT / filename), 'exec'), namespace)
     return namespace
 
@@ -222,17 +222,50 @@ class ExtensionCapTests(unittest.TestCase):
         np.testing.assert_allclose(prior.q + 2 * prior.l,
                                    pd.Series(bt['base_target'], index=data.index).shift().loc[weights.index])
         first = stages.index[stages.state == 'first'][0]
-        self.assertEqual(weights.loc[first:].q.iloc[1], .25)
+        v18 = abl['build'](use_rsi_add=False).loc[weights.index]
+        pd.testing.assert_series_equal(v18.q + 2 * v18.l,
+                                       stages.staged_target.shift().loc[weights.index], check_names=False)
+        self.assertEqual(v18.loc[first:].q.iloc[1], .25)
+        self.assertEqual(weights.loc[first:].q.iloc[1], .40)
         self.assertEqual(weights.loc[first:].l.max(), 0)
         pd.testing.assert_series_equal(weights.q + 2 * weights.l,
                                        stages.target.shift().loc[weights.index], check_names=False)
         for other in [opt['build'](opt['indicators']()), abl['build']()]:
             pd.testing.assert_frame_equal(other.loc[weights.index], weights, check_dtype=False)
-        # The 0.15x -> 0.25x change is smaller than the base deadband.
+        # Track the floor and the additional QQQ purchase separately.
         self.assertEqual(bt['base_target'][data.index.get_loc(first)], .15)
         signal = load_prefix('daily_check.py', 'def comp(e)', data.loc[:first])
         self.assertTrue(signal['stage_change'])
-        self.assertEqual(signal['target'], .25)
+        self.assertTrue(signal['rsi_change'])
+        self.assertEqual(signal['target'], .40)
+
+        # At the first fill the projected close can stop both rules or retain both.
+        before_fill = load_prefix('2_backtest.py', '# 基准', data.loc[:first])
+        bands = before_fill['next_session_scenarios']()['bands']
+        self.assertTrue(any(b['price_stopped'] for b in bands))
+        self.assertTrue(any(b['staged'] and b['rsi_add'] == .15 for b in bands))
+        for band in bands:
+            if band['price_stopped']:
+                self.assertFalse(band['staged'])
+                self.assertEqual(band['rsi_add'], 0)
+                self.assertEqual(band['exp'], .15)
+
+    def test_cli_executes_five_point_add_and_exit_but_holds_between_them(self):
+        data = fixture_prices().iloc[:320]
+        signals = ta.compute(data.signal_close, data.signal_high, data.signal_low)
+        # D with 22% volatility rounds to a 0.45x base. No staged floor.
+        signals.loc[data.index[-8:], ['macro_bull', 'deep_bear', 'st_bull']] = False
+        signals.loc[data.index[-8:], 'rvol'] = .22
+        signals.loc[data.index[-8:], 'rsi'] = [40] * 5 + [35, 34, 35.01]
+        for end, current, expected, changed in [(318, .45, .50, True), (319, .48, .50, False),
+                                                 (320, .50, .45, True)]:
+            with self.subTest(end=end), patch.object(ta, 'compute', return_value=signals.iloc[:end]), \
+                    patch('builtins.print'):
+                daily = load_prefix('daily_check.py', '# end of file', data.iloc[:end],
+                                    argv=('--current', str(current)))
+                self.assertEqual(daily['target'], expected)
+                self.assertFalse(daily['stage_change'])
+                self.assertIn('临时超卖仓位调整' if changed else '持有不动', daily['action'])
 
     def test_equal_thresholds_reproduce_previous_stateless_raw_cap(self):
         data = fixture_prices()
